@@ -13,7 +13,7 @@ Mọi kết luận phải ghi số lần gặp và mức chắc chắn. Chưa ki
 | # | Việc | Trạng thái |
 |---|---|---|
 | 1 | Kho dữ liệu: phát lại mọi ván bằng đúng engine lúc chơi, đối chiếu tiền, dựng bảng quyết định | **xong** |
-| 2 | Mô hình từng người (giữ 2, tách bộ, mở bài, thời gian nghĩ), kiểm tra trên ván giấu đi | |
+| 2 | Mô hình từng người (giữ 2, tách bộ, mở bài, thời gian nghĩ), kiểm tra trên ván giấu đi | **bước đầu xong** |
 | 3 | Máy tìm nước: giải chính xác cuối ván, ISMCTS cho đầu và giữa ván, tính theo tiền kỳ vọng; cho đấu với bot bắt chước | |
 | 4 | Trang dạy (chỉ chủ repo xem bằng link có khoá), thay `stats.html` | |
 | 5 | GitHub Actions: mỗi đêm kéo ván mới từ Firebase, chấm, ghi kết quả vào nhánh có khoá | |
@@ -24,6 +24,10 @@ engines/<APP_V>/engine.mjs   engine của từng phiên bản game (lấy từ l
 src/replay.mjs               phát lại một ván bằng đúng engine
 src/decisions.mjs            biến một ván thành các dòng quyết định
 src/ingest.mjs               file xuất → out/games.jsonl.gz, out/decisions.jsonl.gz, out/ingest-report.json
+src/features.py              đặc trưng cho từng lựa chọn của một quyết định
+src/model.py                 mô hình lựa chọn chung + riêng từng người, chấm trên 20% ván giấu → out/model.json
+src/habits.py                thói quen trong tình huống khó + thời gian nghĩ, khoảng tin cậy 90% → out/habits.json
+src/report.py                gom thành bảng nhỏ cho trang xem → out/report/*.json
 test/verify-replay.mjs       mọi ván phải khớp tiền
 test/check-decisions.mjs     kiểm tra tính nhất quán của bảng quyết định
 data/, out/                  dữ liệu ván — KHÔNG đưa lên repo (xem .gitignore)
@@ -34,8 +38,11 @@ data/, out/                  dữ liệu ván — KHÔNG đưa lên repo (xem .g
 node test/verify-replay.mjs data/<file-xuất>.json
 node src/ingest.mjs data/<file-xuất>.json
 node test/check-decisions.mjs
+python3 src/model.py      # ~5 phút trên 2 nhân
+python3 src/habits.py
+python3 src/report.py
 ```
-Cần Node 20 trở lên, không cần cài thêm gói nào.
+Cần Node 20 trở lên; Python 3 với numpy và scipy.
 
 Khi game ra phiên bản engine mới: thêm `engines/<APP_V mới>/engine.mjs`. Ván có phiên bản không có trong `engines/` sẽ dùng bản gần nhất trước nó, và `verify-replay` sẽ báo nếu tiền lệch.
 
