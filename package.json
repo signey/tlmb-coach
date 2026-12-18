@@ -1,0 +1,12 @@
+{
+  "name": "tlmb-coach",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "verify": "node test/verify-replay.mjs",
+    "ingest": "node src/ingest.mjs",
+    "check": "node test/check-decisions.mjs",
+    "test": "node test/verify-replay.mjs && node src/ingest.mjs && node test/check-decisions.mjs"
+  }
+}
