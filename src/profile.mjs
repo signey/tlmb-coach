@@ -62,7 +62,7 @@ export function buildProfiles({ games, decisions, grades, habits, players, me })
     // thời gian nghĩ
     think: new Mean(), thinkLead: new Mean(), thinkFollow: new Mean(),
     // chia lại
-    keep: new Rate(),
+    keep: new Rate(), keepSilent: new Rate(), keepAll: new Rate(), lockedByOther: new Rate(), keptStrength: new Mean(),
   };
   const sit = {}; // mức mất theo tình huống
   const SIT = {
@@ -161,7 +161,28 @@ export function buildProfiles({ games, decisions, grades, habits, players, me })
     }
     if (d.think != null && d.think < 60000) { M.think.add(p, d.think / 1000); (d.lead ? M.thinkLead : M.thinkFollow).add(p, d.think / 1000); }
   }
-  for (const g of games) for (let s = 0; s < 4; s++) if (g.active[s] && PL.includes(g.names[s]) && !g.instant) M.keep.add(g.names[s], g.voteBy === s);
+  // Giữ ván: bấm "Không chia", hoặc cố ý để hết giờ khi đang cầm bài tốt nhất bàn (ai cũng thấy ai bấm, nên có người giữ bằng cách im lặng).
+  // Sức bài = tiền kỳ vọng từ bài chia, đã trừ phần lợi do đi trước (trung bình theo cỡ bàn).
+  const dealOf = new Map(grades.filter((g) => g.deal).map((g) => [g.id, g.deal]));
+  const advAcc = {};
+  for (const g of games) { const dv = dealOf.get(g.id); if (!dv || g.instant) continue; const np = g.active.filter(Boolean).length;
+    for (let s = 0; s < 4; s++) if (g.active[s]) { const k = np + (g.opener === s ? 'o' : 'x'); (advAcc[k] ||= []).push(dv[s] * 10); } }
+  const adv = Object.fromEntries(Object.entries(advAcc).map(([k, v]) => [k, mean(v)]));
+  for (const g of games) {
+    if (g.instant) continue;
+    const dv = dealOf.get(g.id), np = g.active.filter(Boolean).length;
+    const act = [0, 1, 2, 3].filter((s) => g.active[s] && PL.includes(g.names[s]));
+    const card = dv ? Object.fromEntries(act.map((s) => [s, dv[s] * 10 - adv[np + (g.opener === s ? 'o' : 'x')]])) : null;
+    const best = card ? act.reduce((b, s) => (card[s] > card[b] ? s : b), act[0]) : null;
+    for (const s of act) {
+      const p = g.names[s], pressed = g.voteBy === s, silent = g.voteBy == null && best === s;
+      M.keep.add(p, pressed);
+      if (card) {
+        M.keepSilent.add(p, silent); M.keepAll.add(p, pressed || silent); M.lockedByOther.add(p, g.voteBy != null && g.voteBy !== s);
+        if (pressed || silent) M.keptStrength.add(p, card[s]);
+      }
+    }
+  }
 
   const out = {};
   const rank = PL.filter((p) => players[p].lossPer != null).sort((a, b) => players[a].lossPer - players[b].lossPer);
@@ -240,7 +261,12 @@ function describe(p, P, pl, habits) {
   s = `${p} thường nghĩ khoảng ${fmt(m.think.med, 1)} giây mỗi nước (trung vị; 3 người kia ${fmt(m.think.otherMed, 1)} giây), khi mở vòng ${fmt(m.thinkLead.med, 1)} giây, khi theo vòng ${fmt(m.thinkFollow.med, 1)} giây. Khi bỏ lượt trước lá đơn: có bài chặn mà vẫn bỏ thì nghĩ ${fmt(tl.med_had, 1)} giây, không có bài chặn thì ${fmt(tl.med_none, 1)} giây. Chỉ số "đọc được" ${Math.round(tl.auc * 100)}% (50% là không lộ gì): ${tl.lo > 0.75 ? 'rất dễ bị đọc qua thời gian nghĩ' : tl.lo > 0.65 ? 'khá dễ bị đọc' : 'khó đọc'}.`;
   out.push({ h: 'Thời gian nghĩ', t: s });
   // 7. chia bài
-  out.push({ h: 'Chia lại', t: `${p} tự bấm "Không chia" ở ${vs3(m.keep)} số ván. ${m.keep.sig < 0 ? 'Ít chốt ván nên hay phải chơi bài do người khác chọn, thiệt phần bài.' : m.keep.sig > 0 ? 'Hay chốt ván khi bài khá, nên được chơi nhiều ván bài tốt.' : ''}` });
+  {
+    let t = `${p} giữ ván ở ${vs3(m.keepAll)} số ván: tự bấm "Không chia" ${pc(m.keep.p)}, và để hết giờ không bấm gì trong khi đang cầm bài tốt nhất bàn ${vs3(m.keepSilent)}. `;
+    t += `Lúc giữ, bài trung bình đáng ${fmtK(m.keptStrength.mean)} (3 người kia ${fmtK(m.keptStrength.other)})${m.keptStrength.sig > 0 ? ': chỉ giữ khi bài rất mạnh, ngưỡng giữ cao hơn mọi người' : ''}. `;
+    t += `Số ván do người khác chốt: ${vs3(m.lockedByOther)}${m.lockedByOther.sig > 0 ? ', nhiều hơn mọi người; ở những ván này bài mình thường kém vì người chốt đang cầm bài đẹp' : ''}.`;
+    out.push({ h: 'Chia lại', t });
+  }
   // 8. đối đầu
   const vs = Object.entries(P.vs).filter(([, v]) => v.games >= 20).sort((a, b) => b[1].money - a[1].money);
   if (vs.length) out.push({ h: 'Đối đầu (bàn 2 người)', t: vs.map(([o, v]) => `với ${o}: ${v.games} ván, thắng ${v.won} (${Math.round(v.won / v.games * 100)}%), tiền ${v.money > 0 ? '+' : ''}${v.money}k, mất ${fmt(v.loss, 2)}k mỗi quyết định`).join('; ') + '.' });
@@ -251,11 +277,13 @@ function describe(p, P, pl, habits) {
     const pat = (P.pats[c] || [])[0];
     fixes.push(`${x.title}: mất thêm khoảng ${Math.round(x.excess)}k trên toàn bộ dữ liệu so với nếu đánh như 3 người kia${pat ? `; lỗi hay gặp nhất là ${patText(pat.k)}` : ''}.`);
   }
-  if (m.keep.sig < 0) fixes.push('Chốt ván ("Không chia") nhiều hơn khi bài khá hơn trung bình.');
+  if (m.keepAll.sig < 0 && m.keptStrength.sig > 0) fixes.push('Ngưỡng giữ ván đang cao hơn mọi người: bài khá hơn trung bình thì đừng bấm "Chia lại" (bấm "Không chia" hay im lặng để hết giờ đều được, kết quả như nhau).');
+  else if (m.keepAll.sig < 0) fixes.push('Giữ ván nhiều hơn khi bài khá hơn trung bình (bấm "Không chia" hoặc im lặng để hết giờ).');
   if (tl.lo > 0.7) fixes.push('Giữ nhịp bấm đều: đang lộ bài qua thời gian nghĩ trước khi bỏ lượt.');
   out.push({ h: 'Nên sửa trước', t: fixes.length ? fixes.map((f, i) => `${i + 1}. ${f}`).join(' ') : 'Không có điểm yếu nổi bật so với 3 người kia.' });
   return out;
 }
+const fmtK = (v) => (v == null ? '—' : `${v > 0 ? '+' : ''}${fmt(v, 1)}k`);
 const fmt = (v, d = 0) => (v == null || Number.isNaN(v) ? '—' : v.toLocaleString('vi-VN', { minimumFractionDigits: d, maximumFractionDigits: d }));
 const rankName = (r) => (r == null ? '—' : `${RK[Math.max(0, Math.min(12, Math.round(r)))]}`);
 const KIND = { pass: 'bỏ lượt', two: 'đánh 2', ace: 'đánh A', single: 'lá đơn', pair: 'đôi', triple: 'sám', straight: 'sảnh', quad: 'tứ quý', doubleQuad: 'đôi tứ quý' };
@@ -282,7 +310,9 @@ function tags(P, habits, p) {
   if (m.beatBreak.sig > 0) t.push('Sẵn sàng phá bộ'); else if (m.beatBreak.sig < 0) t.push('Giữ bộ');
   if (m.beatWith2.sig > 0) t.push('Dùng 2 thoáng tay');
   if (m.leadSingleDanger.sig > 0) t.push('Liều khi đối thủ sắp về'); else if (m.leadSingleDanger.sig < 0) t.push('Cẩn thận khi đối thủ sắp về');
-  if (m.keep.sig > 0) t.push('Hay chốt ván'); else if (m.keep.sig < 0) t.push('Ít chốt ván');
+  if (m.keepAll.sig > 0) t.push('Hay giữ ván'); else if (m.keepAll.sig < 0) t.push('Ít giữ ván');
+  if (m.keepSilent.sig > 0) t.push('Giữ ván bằng cách im lặng');
+  if (m.keptStrength.sig > 0) t.push('Chỉ giữ ván khi bài rất mạnh');
   const tl = habits.tell[p]; if (tl && tl.lo > 0.75) t.push('Dễ bị đọc qua thời gian nghĩ');
   return t;
 }

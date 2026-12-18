@@ -198,7 +198,7 @@ function vNguoi() {
       row('Tách bộ ra chặn dù có rác chặn được', m.beatBreak), row('Có tứ quý, đối thủ ra 2: chặt', m.chop)]),
     grp('Lá 2', [row('Chỉ chặn được bằng 2 (đầu, giữa ván): giữ 2', m.hold2), row('Như trên, cuối ván: giữ 2', m.hold2Late), row('Đối thủ ra 2, mình có 2 lớn hơn: đè', m.over2)]),
     grp('So với máy', [row('Đi đúng nước máy chọn', m.agree), row('Kém nước tốt nhất dưới 1k', m.near), row('· khi mở vòng: đúng nước máy', m.agreeLead), row('· khi theo vòng: đúng nước máy', m.agreeFollow), row('· khi còn ≤4 lá: đúng nước máy', m.agreeLate), row('Lỗi rõ (trên mỗi quyết định)', m.sig)]),
-    grp('Chia bài', [row('Tự bấm "Không chia"', m.keep)]),
+    grp('Chia bài', [row('Giữ ván (bấm hoặc im lặng khi bài tốt nhất bàn)', m.keepAll), row('· tự bấm "Không chia"', m.keep), row('· không bấm, để hết giờ, khi đang cầm bài tốt nhất bàn', m.keepSilent), row('Ván do người khác chốt', m.lockedByOther)]),
   ].join('');
   const sits = Object.entries(P.sits).filter(([, v]) => v.n >= 30).map(([k, v]) => `<tr><td style="white-space:normal">${esc(v.title)}</td><td>${nf(v.n)}</td><td class="${v.sig < 0 ? 'pos' : v.sig > 0 ? 'neg' : ''}">${nf(v.mean, 2)}k</td><td>${nf(v.other, 2)}k</td></tr>`).join('');
   const typ = (P.typical || []).map((t) => `<div class="card"><div class="row"><b>${esc(t.cat ? (P.sits[t.cat] || {}).title || '' : '')}</b><span class="neg">−${nf(t.loss)}k</span></div>
