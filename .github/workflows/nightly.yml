@@ -75,6 +75,14 @@ jobs:
           python3 src/model.py
           python3 src/habits.py
 
+      - name: Kiểm tra độ khớp của việc đoán bài ẩn
+        run: node test/calibration.mjs
+
+      - name: Kiểm tra cơ bản (máy chấm phải giải đúng mọi thế bài cơ bản)
+        run: |
+          node test/tactics.mjs search out/tactics-search.json
+          node test/tactics.mjs imit out/tactics-imit.json || true
+
       - name: Chấm ván mới
         run: node src/grade.mjs 4
 
@@ -85,27 +93,32 @@ jobs:
           path: out/grades.jsonl.gz
           key: grades-${{ github.run_id }}
 
-      - name: Khôi phục kết quả máy đấu bot
+      - name: Rà tự động các nước máy khuyên
+        run: node src/audit.mjs
+
+      - name: Khôi phục kết quả đấu thử
         uses: actions/cache/restore@v4
         with:
-          path: out/bots.json
-          key: bots-${{ github.run_id }}
-          restore-keys: bots-
+          path: out/arena.json
+          key: arena-${{ github.run_id }}
+          restore-keys: arena-
 
-      - name: Máy đấu bot (Chủ nhật hoặc khi bấm chạy tay)
+      - name: Đấu thử (sáng Chủ nhật hoặc khi bấm chạy tay)
         run: |
-          if [ "$(date -u +%u)" = "6" ] || [ "${{ inputs.bots }}" = "true" ] || [ ! -f out/bots.json ]; then
-            node src/bots.mjs 150
+          if [ "$(date -u +%u)" = "6" ] || [ "${{ inputs.bots }}" = "true" ] || [ ! -f out/arena.json ]; then
+            node src/arena.mjs 1000 imit,hybrid Tùng 4 out/arena-hybrid.json
+            node src/arena.mjs 100 imit,search2 Tùng 4 out/arena-search.json
+            node -e "const fs=require('fs');const a=JSON.parse(fs.readFileSync('out/arena-search.json'));const h=JSON.parse(fs.readFileSync('out/arena-hybrid.json'));for(const o in a.vs)a.vs[o].hybrid=h.vs[o].hybrid;a.all.hybrid=h.all.hybrid;a.hybridDeals=h.deals;fs.writeFileSync('out/arena.json',JSON.stringify(a))"
           else
             echo "Bỏ qua (chỉ chạy tối thứ Bảy theo giờ UTC, tức sáng Chủ nhật giờ VN)"
           fi
 
-      - name: Lưu kết quả máy đấu bot
+      - name: Lưu kết quả đấu thử
         if: always()
         uses: actions/cache/save@v4
         with:
-          path: out/bots.json
-          key: bots-${{ github.run_id }}
+          path: out/arena.json
+          key: arena-${{ github.run_id }}
 
       - name: Mã hoá kết quả cho trang
         env:

@@ -12,7 +12,11 @@ const D = rd('out/decisions.jsonl.gz');
 const grades = existsSync('out/grades.jsonl.gz') ? rd('out/grades.jsonl.gz') : [];
 const model = JSON.parse(readFileSync('out/model.json'));
 const habits = JSON.parse(readFileSync('out/habits.json'));
-const bots = existsSync('out/bots.json') ? JSON.parse(readFileSync('out/bots.json')) : null;
+const arena = existsSync('out/arena.json') ? JSON.parse(readFileSync('out/arena.json')) : null;
+const rj = (f) => (existsSync(f) ? JSON.parse(readFileSync(f)) : null);
+const tactics = { search: rj('out/tactics-search.json'), old: rj('out/tactics-old.json'), imit: rj('out/tactics-imit.json') };
+const audit = { now: rj('out/audit.json'), old: rj('out/audit-g1.json') };
+const calibration = rj('out/calibration.json');
 const G = new Map(grades.map((g) => [g.id, g]));
 const byGame = new Map(); for (const d of D) (byGame.get(d.g) || byGame.set(d.g, []).get(d.g)).push(d);
 
@@ -143,7 +147,7 @@ const by = (p) => model.by_player[p];
 const results = {
   meta: { built: new Date().toISOString(), me: ME, games: games.length, graded: grades.length, moves: grades.reduce((t, g) => t + g.moves.length, 0),
     first: games[0].t0, last: games[games.length - 1].t0, cfg: grades[0] ? grades[0].stamp : null },
-  players, table, tips, habits, bots,
+  players, table, tips, habits, arena, tactics, audit, calibration,
   accuracy: Object.fromEntries([...PL, 'Cả bàn'].map((p) => { const b = p === 'Cả bàn' ? model.overall : by(p); return [p, { n: b.n, random: b.random.top1, rule: b.rule.top1, shared: b.shared.top1, personal: b.personal.top1, gain: b.personal_vs_shared_ll }]; })),
   games: gameRows, puzzles: puzzles.slice(0, 80),
 };

@@ -8,10 +8,11 @@
 import { RuleEngine as RE } from '../engines/20261216a/engine.mjs';
 import { applyN, legalMoves, makeStateN, evalMovesN, newCtx } from './sim/solver.mjs';
 import { features, probs } from './sim/policy.mjs';
-import { playout, rng } from './sim/rollout.mjs';
+import { playout, playout2, rng } from './sim/rollout.mjs';
+import { plannerDecision } from './bot/planner.mjs';
 
-export const GRADE_V = 'g1';
-export const CFG = { M: 128, K: 64, maxCands: 6, exactAt: { 2: 12, 3: 10, 4: 9 }, exactBudget: 250000 };
+export const GRADE_V = 'g4'; // g4: đoán bài ẩn từ mọi lần bỏ lượt VÀ mọi nước đã đánh, làm mềm tau=0.5 (kiểm bằng độ khớp). g3: thêm lần bỏ lượt không có bài. g2: mọi người đánh tiếp bằng thói quen + quy tắc chiến thuật (không tự kẹt 2, đếm bài, đường về…)
+export const CFG = { M: 128, K: 64, maxCands: 7, playLik: +(process.env.PLAY_LIK ?? 0), tau: +(process.env.TAU ?? 0.5), exactAt: { 2: 12, 3: 10, 4: 9 }, exactBudget: 250000 };
 
 const real = (d) => !d.forced && d.why === 'manual';
 const key = (cards) => (cards ? [...cards].sort((a, b) => a - b).join('.') : 'pass');
@@ -28,16 +29,34 @@ function passProb(hand, e, W) {
   return p[p.length - 1];
 }
 
+// Xác suất (theo thói quen của o) người o chọn đúng nước `cards` khi cầm `hand` ở tình huống e.
+function playProb(hand, e, cards, W) {
+  const tc = e.tbl ? RE.classify(e.tbl.c) : null;
+  const legal = legalMoves(hand, tc).map((c) => c.cards);
+  if (legal.length <= 1 && !e.tbl) return 1;
+  const k = key(cards);
+  const i = legal.findIndex((c) => key(c) === k);
+  if (i < 0) return 1e-6;
+  const st = { hand, legal, canPass: !!e.tbl, lead: !e.tbl, table: e.tbl ? e.tbl.c : null, oppN: e.opp.map((x) => x.n), ownerN: e.tbl ? (e.opp.find((x) => x.s === e.tbl.by) || { n: 13 }).n : null, np: e.np };
+  return probs(features(st), W)[i];
+}
+
 // Rút K bộ bài ẩn có trọng số. Trả về [{ hands: {ghế: [lá]}, w }]
+// Trọng số = khả năng (theo thói quen của từng đối thủ) để họ có đúng những lần bỏ lượt và những nước đã đánh trong ván,
+// nếu họ cầm bộ bài giả định đó. Nước đánh chỉ xét CFG.playLik nước tự chọn gần nhất của mỗi người (cho nhanh).
 export function determinize(d, history, Wby, rnd, { M = CFG.M, K = CFG.K } = {}) {
   const known = new Set([...d.h, ...d.pub]);
   const pool = []; for (let c = 0; c < 52; c++) if (!known.has(c)) pool.push(c);
   // các lần bỏ lượt của đối thủ trước nước này + lá họ đánh sau đó
   const obs = d.opp.map((o) => {
     const mine = history.filter((e) => e.s === o.s && e.k < d.k);
-    const passes = mine.filter((e) => e.ch === -1 && e.why === 'manual' && !e.lead && e.tbl && e.legal.length > 0)
+    // mọi lần bỏ lượt tự nguyện hoặc tự động vì không có bài (bỏ qua hết giờ / mất mạng):
+    // không chặn được thì bộ bài giả định nào chặn được bị loại; chặn được mà vẫn bỏ thì cân theo thói quen
+    const passes = mine.filter((e) => e.ch === -1 && (e.why === 'manual' || e.why === 'auto') && !e.lead && e.tbl)
       .map((e) => ({ e, after: mine.filter((x) => x.k > e.k && x.ch >= 0).flatMap((x) => x.legal[x.ch]) }));
-    return { s: o.s, n: o.n, passes };
+    const plays = mine.filter((e) => e.ch >= 0 && e.why === 'manual' && !e.forced && e.must == null).slice(CFG.playLik > 0 ? -CFG.playLik : 0) // playLik ≤ 0: mọi nước
+      .map((e) => ({ e, cards: e.legal[e.ch], after: mine.filter((x) => x.k >= e.k && x.ch >= 0).flatMap((x) => x.legal[x.ch]) }));
+    return { s: o.s, n: o.n, passes, plays };
   });
   const sm = [];
   for (let m = 0; m < M; m++) {
@@ -46,7 +65,9 @@ export function determinize(d, history, Wby, rnd, { M = CFG.M, K = CFG.K } = {})
     const hands = {};
     for (const o of obs) {
       hands[o.s] = p.slice(at, at + o.n).sort((a, b) => a - b); at += o.n;
-      for (const { e, after } of o.passes) w *= passProb([...hands[o.s], ...after].sort((a, b) => a - b), e, Wby[o.s]);
+      // mô hình thói quen hơi quá tự tin → làm mềm bằng số mũ tau (chọn bằng kiểm tra độ khớp, xem out/calibration.json)
+      for (const { e, after } of o.passes) w *= passProb([...hands[o.s], ...after].sort((a, b) => a - b), e, Wby[o.s]) ** CFG.tau;
+      for (const { e, cards, after } of o.plays) w *= playProb([...hands[o.s], ...after].sort((a, b) => a - b), e, cards, Wby[o.s]) ** CFG.tau;
     }
     sm.push({ hands, w });
   }
@@ -88,8 +109,10 @@ export function gradeDecision(d, history, Wby, seed) {
   const stP = { hand: d.h, legal: d.legal, canPass: d.canPass && !d.lead, lead: d.lead, table: d.tbl ? d.tbl.c : null, oppN: d.opp.map((o) => o.n), ownerN: d.tbl ? (d.opp.find((o) => o.s === d.tbl.by) || { n: 13 }).n : null, np: d.np };
   const pr = probs(features(stP), me);
   const chosenIdx = d.ch >= 0 ? d.ch : cands.length - 1;
-  let keep = cands.map((c, i) => i).sort((a, b) => pr[b] - pr[a]).slice(0, CFG.maxCands);
-  if (!keep.includes(chosenIdx)) keep = [...keep.slice(0, CFG.maxCands - 1), chosenIdx];
+  // luôn xét: nước đã chọn, nước của bot chiến thuật, rồi các nước thói quen thấy hợp lý nhất
+  const pk = (() => { const m = plannerDecision(d); return cands.findIndex((c) => key(c) === key(m)); })();
+  const must = [...new Set([chosenIdx, pk].filter((i) => i >= 0))];
+  const keep = [...must, ...cands.map((c, i) => i).filter((i) => !must.includes(i)).sort((a, b) => pr[b] - pr[a])].slice(0, Math.max(CFG.maxCands, must.length));
   const dets = determinize(d, history, Wby, rnd);
   const total = d.h.length + d.opp.reduce((t, o) => t + o.n, 0);
   const exact = total <= CFG.exactAt[d.np];
@@ -113,13 +136,15 @@ export function gradeDecision(d, history, Wby, seed) {
       const r = applyN(s, c ? RE.classify(c) : null);
       let v = r.gain ? r.gain[0] : 0;
       if (!r.s2) v += r.end[0];
-      else v += playout(r.s2, W, rng(seedJ), { exact: false })[0];
+      else { const seen = new Uint8Array(52); for (const x of d.pub) seen[x] = 1; if (c) for (const x of c) seen[x] = 1; v += playout2(r.s2, W, rng(seedJ), { selfIdx: 0, seen })[0]; }
       vals[a].push(v);
     });
   });
   const mean = vals.map((v) => v.reduce((t, x) => t + x, 0) / v.length);
   const ci = keep.indexOf(chosenIdx);
   let best = 0; mean.forEach((m, a) => { if (m > mean[best]) best = a; });
+  // hoà (thường gặp khi giải chính xác cuối ván): nước đã chọn ngang nước tốt nhất thì coi nước đã chọn là tốt nhất
+  if (Math.abs(mean[best] - mean[ci]) < 1e-6) best = ci;
   // Ước lượng không thiên lệch: chọn nước tốt nhất trên các bộ bài chẵn, đo mức mất trên các bộ lẻ
   // (chọn và đo trên cùng dữ liệu thì mức mất luôn bị phóng đại vì nhiễu).
   const half = (par) => vals.map((v) => { const xs = v.filter((_, j) => j % 2 === par); return xs.reduce((t, x) => t + x, 0) / Math.max(1, xs.length); });
@@ -144,7 +169,7 @@ export function dealValue(game, Wshared, n = 160, seed = 1) {
   const k = o.indexOf(game.opener), seats = [...o.slice(k), ...o.slice(0, k)];
   const s0 = makeStateN(seats.map((x) => game.hands0[x]), { played: 0 });
   const W = seats.map(() => Wshared), acc = new Array(seats.length).fill(0);
-  for (let i = 0; i < n; i++) { const v = playout(s0, W, rng(seed * 7919 + i), { exact: false }); v.forEach((x, j) => (acc[j] += x)); }
+  for (let i = 0; i < n; i++) { const v = playout2(s0, W, rng(seed * 7919 + i), { selfIdx: -1, seen: new Uint8Array(52) }); v.forEach((x, j) => (acc[j] += x)); }
   return Object.fromEntries(seats.map((s, j) => [s, +(acc[j] / n).toFixed(3)]));
 }
 

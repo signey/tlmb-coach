@@ -59,3 +59,50 @@ export function playout(s, W, rnd, { exact = true, budget = 60000 } = {}) {
 }
 
 export const classify = (cards) => RE.classify(cards);
+
+// ===== Bản 2: người được chấm đánh bằng bot chiến thuật, đối thủ đánh theo thói quen nhưng không tự kẹt 2 =====
+import { plannerState, tactical, viewOf } from '../bot/planner.mjs';
+const TWO2 = (c) => c >> 2 === 12;
+
+// Thói quen + chặn nước tự kẹt 2 (trong 1413 ván không ai đi nước này khi còn lựa chọn khác).
+export function policyPickGuarded(s, W, rnd) {
+  const moves = movesAt(s);
+  if (moves.length === 1) return moves[0];
+  const { st, map } = policyState(s, moves);
+  if (!st.legal.length) return null;
+  const p = probs(features(st), W[s.turn]);
+  const hand = s.h[s.turn];
+  const ket = map.map((mi) => { const m = moves[mi]; if (!m) return false; const used = new Set(m.cards); const rest = hand.filter((c) => !used.has(c)); return rest.length > 0 && rest.every(TWO2); });
+  if (ket.some((k) => !k)) { let z = 0; p.forEach((x, i) => { if (ket[i]) p[i] = 0; else z += x; }); for (let i = 0; i < p.length; i++) p[i] /= z || 1; }
+  return moves[map[sample(p, rnd)]];
+}
+
+// Thói quen + quy tắc chiến thuật rõ ràng (về ngay, đường về chắc, tránh kẹt 2, đối thủ sắp về, chặt 2).
+export function hybridPick(s, W, rnd, seen) {
+  const t = tactical(viewOf(s, seen));
+  if (t === undefined) return policyPickGuarded(s, W, rnd);
+  if (t === null) return null;
+  if (Array.isArray(t)) return RE.classify(t);
+  return policyPickGuarded(s, W, rnd); // chỉ cần tránh nước kẹt: thói quen đã có chặn kẹt
+}
+
+// selfIdx: người đánh bằng bot chiến thuật (-1 = không ai). seen: Uint8Array(52) lá đã ra (bị sửa trong lúc chạy).
+export function playout2(s, W, rnd, { selfIdx = 0, seen, planAll = false, selfMode = 'hybrid', oppMode = 'hybrid' } = {}) {
+  const money = new Array(s.n).fill(0);
+  let cur = s, steps = 0;
+  while (cur) {
+    let mv;
+    if (planAll || (cur.turn === selfIdx && selfMode === 'planner')) {
+      const cards = plannerState(cur, seen);
+      mv = cards ? RE.classify(cards) : null;
+    } else if (cur.turn === selfIdx || oppMode === 'hybrid') mv = hybridPick(cur, W, rnd, seen);
+    else mv = policyPickGuarded(cur, W, rnd);
+    if (mv) for (const c of mv.cards) seen[c] = 1;
+    const r = applyN(cur, mv);
+    if (r.gain) for (let i = 0; i < cur.n; i++) money[i] += r.gain[i];
+    if (!r.s2) { for (let i = 0; i < cur.n; i++) money[i] += r.end[i]; return money; }
+    cur = r.s2;
+    if (++steps > 400) return money;
+  }
+  return money;
+}
