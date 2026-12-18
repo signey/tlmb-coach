@@ -146,7 +146,7 @@ function render() {
 // ===== Tổng quan =====
 function vTong() {
   const P = RES.players, acc = RES.accuracy;
-  const rows = PL.map((p) => { const x = P[p]; return `<tr><td>${p}</td><td>${nf(x.games)}</td><td class="${cls(x.money)}">${sk(x.money)}</td><td class="${cls(x.luck)}">${sk(x.luck)}</td><td class="${cls(x.skill)}">${sk(x.skill)}</td></tr>`; }).join('');
+  const rows = PL.map((p) => { const x = P[p]; return `<tr><td>${p}</td><td>${nf(x.games)}</td><td class="${cls(x.money)}">${sk(x.money)}</td><td class="${cls(x.luck)}">${sk(x.luck)}</td><td class="${cls(x.skill)}">${sk(x.skill)}<span class="mut"> ±${nf(x.skillMargin)}k</span></td></tr>`; }).join('');
   const sorted = PL.filter((p) => P[p].lossPer != null).sort((a, b) => P[a].lossPer - P[b].lossPer);
   const lo = Math.min(0, ...sorted.map((p) => P[p].ci[0] ?? P[p].lossPer)), hi = Math.max(...sorted.map((p) => P[p].ci[1] ?? P[p].lossPer), 1);
   const X = (v) => ((v - lo) / (hi - lo)) * 100;
@@ -162,7 +162,7 @@ function vTong() {
   <p class="mut">Càng gần 0 càng giỏi. Thanh mờ là khoảng tin cậy 90%, vạch vàng là 0. ${overlap ? 'Khoảng tin cậy của các người còn chồng lên nhau một phần: thứ hạng gần nhau chưa chắc chắn.' : 'Khoảng tin cậy tách hẳn nhau: thứ hạng đáng tin.'}</p>
   <div class="card">${skill || '<p class="mut">Chưa chấm.</p>'}</div>
   <h2>Tiền: phần may rủi và phần do cách đánh</h2>
-  <p class="mut">"May rủi" là tiền kỳ vọng từ bài được chia nếu ai cũng đánh như người chơi trung bình của bàn. "Do cách đánh" = tiền thật − may rủi (chỉ tính các ván đã chấm). Con số này còn dao động nhiều; mức mất mỗi quyết định ở trên đáng tin hơn.</p>
+  <p class="mut">"May rủi" là tiền kỳ vọng từ bài được chia nếu ai cũng đánh như người chơi trung bình của bàn. "Do cách đánh" = tiền thật − may rủi (chỉ tính các ván đã chấm). Cột cuối kèm biên độ 90%: khi biên độ lớn hơn chính con số thì chưa nói được gì, chủ yếu là nhiễu. Mức mất mỗi quyết định ở trên đáng tin hơn nhiều.</p>
   <div class="card tw"><table><thead><tr><th>Người</th><th>Ván</th><th>Tiền thật</th><th>May rủi</th><th>Do cách đánh</th></tr></thead><tbody>${rows}</tbody></table></div>
   <h2>Máy có đánh hay hơn thật không</h2>
   ${b ? `<p class="mut">Bàn 2 người, ${nf(b.deals)} bộ bài mỗi đối thủ, mỗi bộ đánh 2 lần đổi tay. So tiền trung bình mỗi ván của ${esc(b.me)} khi đánh theo thói quen (bot bắt chước) và khi đánh theo máy, trước bot bắt chước từng đối thủ. Cột cuối kèm biên độ 90%.</p>
@@ -178,7 +178,7 @@ function vNguoi() {
   const chips = PL.map((p) => `<button class="chip ${p === WHO ? 'on' : ''}" data-a="who" data-v="${p}">${p}</button>`).join('');
   const catRows = Object.keys(CAT).filter((k) => x.cats[k]).map((k) => {
     const me = x.cats[k], all = T[k], d = me.loss - all.loss;
-    return `<tr><td>${CAT[k]}</td><td>${nf(me.n)}</td><td>${nf(me.loss, 2)}k</td><td>${nf(all.loss, 2)}k</td><td class="${d < -0.3 ? 'pos' : d > 0.3 ? 'neg' : ''}">${d < -0.3 ? 'mạnh' : d > 0.3 ? 'yếu' : 'ngang'}</td></tr>`;
+    return `<tr><td style="white-space:normal">${CAT[k]}</td><td>${nf(me.n)}</td><td class="${d < -0.3 ? 'pos' : d > 0.3 ? 'neg' : ''}">${nf(me.loss, 2)}k</td><td>${nf(all.loss, 2)}k</td></tr>`;
   }).join('');
   const pats = (x.patterns || []).map((p) => { const [a, b] = p.k.split('>'); return `<tr><td>Chọn ${KIND[a]}, nên ${KIND[b]}</td><td>${nf(p.n)}</td><td class="neg">−${nf(p.loss)}k</td></tr>`; }).join('');
   const H = RES.habits.situations;
@@ -195,8 +195,8 @@ function vNguoi() {
   <div class="card"><div class="row"><h3>Trình độ</h3><span>${nf(x.lossPer, 2)}k mỗi quyết định</span></div>
   <p class="mut">Khoảng tin cậy 90%: ${nf(x.ci[0], 1)}–${nf(x.ci[1], 1)}k. Trung bình mỗi ván mất ${nf(x.perGame, 1)}k so với đánh tốt nhất. ${nf(x.sig)} lỗi rõ ràng, tổng ${sk(-x.sigLoss)}.</p></div>
   <h2>Mạnh, yếu ở giai đoạn nào</h2>
-  <p class="mut">Mức mất trung bình mỗi quyết định ở từng loại tình huống, so với cả bàn. Chênh dưới 0,3k coi là ngang.</p>
-  <div class="card tw"><table><thead><tr><th>Tình huống</th><th>Lần</th><th>${esc(WHO)}</th><th>Cả bàn</th><th></th></tr></thead><tbody>${catRows}</tbody></table></div>
+  <p class="mut">Mức mất trung bình mỗi quyết định ở từng loại tình huống, so với cả bàn. Xanh = mất ít hơn bàn (mạnh), đỏ = mất nhiều hơn (yếu); chênh dưới 0,3k không tô.</p>
+  <div class="card tw"><table><thead><tr><th>Tình huống</th><th>Lần</th><th>${esc(WHO)}</th><th>Cả bàn</th></tr></thead><tbody>${catRows}</tbody></table></div>
   <h2>Lỗi hay gặp</h2>
   <p class="mut">Chỉ tính lỗi rõ ràng: mất từ 10k và lớn hơn 2 lần sai số.</p>
   <div class="card tw">${pats ? `<table><thead><tr><th>Mẫu lỗi</th><th>Lần</th><th>Tổng mất</th></tr></thead><tbody>${pats}</tbody></table>` : '<p class="mut">Chưa có lỗi rõ ràng.</p>'}</div>
@@ -294,6 +294,7 @@ function vCach() {
   <p>Mức mất ở trang Tổng quan dùng cách chọn nước tốt nhất trên một nửa số bộ bài và đo trên nửa còn lại, để nhiễu không làm phóng đại mức mất. "Lỗi rõ" = mất từ 10k và lớn hơn 2 lần sai số.</p>
   <h3>May rủi</h3><p>Tiền kỳ vọng từ bài được chia: mô phỏng 160 lần từ lúc chia, mọi người đánh như người chơi trung bình của bàn.</p>
   <h3>Giới hạn</h3><p>Máy đoán bài ẩn chỉ dựa vào những lần đối thủ bỏ lượt, chưa dựa vào việc họ chọn đánh lá nào. Tiền kỳ vọng giả định mọi người đánh tiếp theo thói quen, nên "nước tốt nhất" là tốt nhất trước chính những người này, không phải trước người đánh hoàn hảo. Bàn 4 người còn rất ít ván.</p>
+  <h3>Chỗ máy và người khác nhau nhiều nhất: lá 2</h3><p>Trong các tình huống có thể đánh 2, máy chọn đánh 2 khoảng một nửa số lần, người chơi chỉ khoảng một phần ba. Lý do chính máy đưa ra: luật không được về bằng 2 và bị thối 2 khi thua, nên giữ 2 tới cuối rất dễ mất tiền trước chính những đối thủ này. Phần đấu bot ở trang Tổng quan là bằng chứng độc lập: nếu đánh theo máy lời hơn đánh theo thói quen một cách rõ ràng thì lời khuyên này đáng tin; nếu chênh lệch nằm trong biên độ thì chưa.</p>
   <p class="mut">Cấu hình chấm: ${esc(m.cfg || '—')}.</p></div>`;
 }
 

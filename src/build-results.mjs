@@ -51,6 +51,10 @@ for (const p of PL) {
   const gg = gs.filter((g) => G.has(g.id) && G.get(g.id).deal);
   const luck = gg.reduce((t, g) => t + (G.get(g.id).deal[seat(g)] || 0) * 10, 0);
   const moneyGraded = gg.reduce((t, g) => t + g.delta[seat(g)], 0) / 1000;
+  // phần "do cách đánh" của từng ván = tiền thật − kỳ vọng từ bài chia; biên độ 90% của tổng
+  const resid = gg.map((g) => g.delta[seat(g)] / 1000 - (G.get(g.id).deal[seat(g)] || 0) * 10);
+  const rm = resid.length ? resid.reduce((t, x) => t + x, 0) / resid.length : 0;
+  const skillMargin = resid.length > 1 ? 1.645 * Math.sqrt(resid.reduce((t, x) => t + (x - rm) ** 2, 0) / (resid.length - 1)) * Math.sqrt(resid.length) : null;
   const perGame = [], mine = [];
   for (const g of gs) {
     const gr = G.get(g.id); if (!gr) continue;
@@ -74,7 +78,7 @@ for (const p of PL) {
   }
   players[p] = {
     games: gs.length, wins: gs.filter((g) => g.winner === seat(g)).length, money: Math.round(money),
-    graded: gg.length, luck: Math.round(luck), moneyGraded: Math.round(moneyGraded), skill: Math.round(moneyGraded - luck),
+    graded: gg.length, luck: Math.round(luck), moneyGraded: Math.round(moneyGraded), skill: Math.round(moneyGraded - luck), skillMargin: skillMargin == null ? null : Math.round(skillMargin),
     moves: mine.length, lossPer: loss == null ? null : +(loss * 10).toFixed(2), ci: ci.map((x) => (x == null ? null : +(x * 10).toFixed(2))),
     perGame: perGame.length ? +((perGame.reduce((t, x) => t + x.s, 0) / perGame.length) * 10).toFixed(1) : null,
     sig: mine.filter(SIG).length, sigLoss: Math.round(mine.filter(SIG).reduce((t, m) => t + m.loss, 0) * 10),
@@ -86,11 +90,11 @@ const table = Object.fromEntries(Object.entries(cats).map(([k, v]) => [k, { n: v
 
 // ===== Gợi ý đối phó từng người (từ thói quen có khác bàn rõ ràng) =====
 const TIP = {
-  hold2: ['hay giữ 2 ở đầu và giữa ván', 'Lá lớn (Q–A) mình mở ra dễ lọt qua hơn.', 'ít giữ 2 ở đầu và giữa ván', 'Lá lớn mình mở ra dễ bị chặn bằng 2.'],
-  hold2_late: ['hay giữ 2 tới cuối ván', 'Cuối ván, mở lá lớn để giữ vòng thường lọt; nhưng nhớ là họ vẫn còn 2.', 'ít giữ 2 cuối ván', 'Cuối ván họ dùng 2 ngay khi chặn được.'],
-  ov2: ['hay đè 2', 'Ra 2 nhỏ để thử thì dễ bị đè; giữ 2 lớn nhất cho lúc cần.', 'ít đè 2', 'Ra 2 nhỏ thường lọt, dùng để giành vòng.'],
-  break: ['sẵn sàng tách bộ để chặn', 'Đừng trông vào việc họ ngại phá đôi, sảnh.', 'ngại tách bộ để chặn', 'Mở lá rác vừa (9–J) khi họ còn nhiều bộ thường lọt.'],
-  lead_combo: ['hay mở vòng bằng bộ', 'Giữ đôi, sảnh để chặn bộ của họ.', 'hay mở vòng bằng lá rác', 'Lá đơn vừa của mình dùng để chặn họ, giữ bộ cho lúc mở.'],
+  hold2: ['giữ 2 ở đầu và giữa ván nhiều hơn bàn', 'Lá lớn (Q–A) mình mở ra dễ lọt qua hơn.', 'giữ 2 ở đầu và giữa ván ít hơn bàn', 'Lá lớn mình mở ra dễ bị chặn bằng 2.'],
+  hold2_late: ['giữ 2 tới cuối ván nhiều hơn bàn', 'Cuối ván, mở lá lớn để giữ vòng thường lọt; nhưng nhớ là họ vẫn còn 2.', 'giữ 2 cuối ván ít hơn bàn', 'Cuối ván họ dùng 2 ngay khi chặn được.'],
+  ov2: ['đè 2 nhiều hơn bàn', 'Ra 2 nhỏ để thử thì dễ bị đè; giữ 2 lớn nhất cho lúc cần.', 'đè 2 ít hơn bàn', 'Ra 2 nhỏ thường lọt, dùng để giành vòng.'],
+  break: ['tách bộ để chặn nhiều hơn bàn', 'Đừng trông vào việc họ ngại phá đôi, sảnh.', 'tách bộ để chặn ít hơn bàn', 'Mở lá rác vừa (9–J) khi họ còn nhiều bộ thường lọt.'],
+  lead_combo: ['mở vòng bằng bộ nhiều hơn bàn', 'Giữ đôi, sảnh để chặn bộ của họ.', 'mở vòng bằng bộ ít hơn bàn', 'Họ hay mở lá đơn: giữ lá đơn vừa để chặn, giữ bộ cho lúc mình mở.'],
   lead_vs1: ['hay mở lá nhỏ khi đối thủ còn 1 lá', 'Khi mình còn 1 lá, cơ hội về cao hơn bình thường.', 'cẩn thận khi đối thủ còn 1 lá', 'Còn 1 lá thì đừng trông họ mở lá nhỏ.'],
 };
 const tips = {};
