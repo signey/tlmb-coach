@@ -1,6 +1,7 @@
 # tlmb-coach — công cụ dạy đánh Tiến Lên Miền Bắc
 
 Dự án riêng, tách khỏi game `signey/tlmb`. Chỉ **đọc** biên bản ván, không đụng tới game.
+Thay cho trang `stats.html` cũ của game.
 
 ## Mục tiêu
 1. Phân tích từng nước đi và thói quen của từng người.
@@ -9,55 +10,49 @@ Dự án riêng, tách khỏi game `signey/tlmb`. Chỉ **đọc** biên bản v
 
 Mọi kết luận phải ghi số lần gặp và mức chắc chắn. Chưa kiểm chứng thì chưa coi là kết luận.
 
-## Giai đoạn
-| # | Việc | Trạng thái |
+## Trang
+`https://signey.github.io/tlmb-coach/#k=<COACH_KEY>`
+
+Trang công khai, nhưng `docs/data/results.json` đã mã hoá (gzip → AES-GCM 256, khoá từ PBKDF2-SHA256 200.000 vòng).
+Khoá chỉ nằm sau dấu `#` trong link nên không bao giờ gửi lên máy chủ. Không có khoá thì chỉ thấy dữ liệu vô nghĩa.
+Tab: Tổng quan · Từng người · Đối phó · Từng ván · Bài tập · Cách tính.
+
+## Tự cập nhật mỗi đêm
+`.github/workflows/nightly.yml` chạy lúc 03:17 giờ Việt Nam (hoặc bấm *Run workflow* trong tab Actions):
+kéo ván từ Firebase → thêm engine mới nếu game vừa đổi phiên bản → phát lại, kiểm tra tiền → học thói quen →
+chấm các ván chưa chấm (kết quả cũ giữ trong cache của Actions) → sáng Chủ nhật cho máy đấu bot → mã hoá → commit `docs/data/results.json`.
+
+Cần 2 secret (Settings → Secrets and variables → Actions):
+- `STATS_KEY`: mã truy cập trang thống kê cũ (đọc nhánh `games` trên Firebase, giống `stats.html`).
+- `COACH_KEY`: mã mở trang dạy đánh.
+
+## Các bước xử lý
+| # | Việc | File |
 |---|---|---|
-| 1 | Kho dữ liệu: phát lại mọi ván bằng đúng engine lúc chơi, đối chiếu tiền, dựng bảng quyết định | **xong** |
-| 2 | Mô hình từng người (giữ 2, tách bộ, mở bài, thời gian nghĩ), kiểm tra trên ván giấu đi | **bước đầu xong** |
-| 3 | Máy tìm nước: giải chính xác cuối ván, ISMCTS cho đầu và giữa ván, tính theo tiền kỳ vọng; cho đấu với bot bắt chước | |
-| 4 | Trang dạy (chỉ chủ repo xem bằng link có khoá), thay `stats.html` | |
-| 5 | GitHub Actions: mỗi đêm kéo ván mới từ Firebase, chấm, ghi kết quả vào nhánh có khoá | |
+| 1 | Phát lại mọi ván bằng đúng engine lúc chơi, đối chiếu tiền, dựng bảng quyết định | `src/replay.mjs`, `src/decisions.mjs`, `src/ingest.mjs` |
+| 2 | Mô hình lựa chọn từng người (29 đặc trưng, co về mức chung), chấm trên 20% ván giấu; thói quen có khoảng tin cậy | `src/features.py`, `src/model.py`, `src/habits.py` |
+| 3 | Máy chấm: rút bài ẩn theo thói quen đối thủ → thử từng lựa chọn bằng mô phỏng (mọi người đánh tiếp theo thói quen) hoặc giải chính xác khi ít bài → tiền kỳ vọng, mức mất, sai số. May rủi = tiền kỳ vọng từ bài chia | `src/grade-core.mjs`, `src/grade.mjs`, `src/sim/*` |
+| 4 | Kiểm chứng: máy đấu bot bắt chước từng đối thủ, mỗi bộ bài đổi tay, so với bot bắt chước người được dạy | `src/bots.mjs` |
+| 5 | Gom, mã hoá, trang | `src/build-results.mjs`, `src/crypto.mjs`, `docs/index.html` |
+| 6 | Kéo dữ liệu Firebase | `src/fetch-firebase.mjs` |
 
-## Cấu trúc
+## Chạy tay
 ```
-engines/<APP_V>/engine.mjs   engine của từng phiên bản game (lấy từ lịch sử repo tlmb)
-src/replay.mjs               phát lại một ván bằng đúng engine
-src/decisions.mjs            biến một ván thành các dòng quyết định
-src/ingest.mjs               file xuất → out/games.jsonl.gz, out/decisions.jsonl.gz, out/ingest-report.json
-src/features.py              đặc trưng cho từng lựa chọn của một quyết định
-src/model.py                 mô hình lựa chọn chung + riêng từng người, chấm trên 20% ván giấu → out/model.json
-src/habits.py                thói quen trong tình huống khó + thời gian nghĩ, khoảng tin cậy 90% → out/habits.json
-src/report.py                gom thành bảng nhỏ cho trang xem → out/report/*.json
-test/verify-replay.mjs       mọi ván phải khớp tiền
-test/check-decisions.mjs     kiểm tra tính nhất quán của bảng quyết định
-data/, out/                  dữ liệu ván — KHÔNG đưa lên repo (xem .gitignore)
-```
-
-## Chạy
-```
-node test/verify-replay.mjs data/<file-xuất>.json
 node src/ingest.mjs data/<file-xuất>.json
-node test/check-decisions.mjs
-python3 src/model.py      # ~5 phút trên 2 nhân
-python3 src/habits.py
-python3 src/report.py
+python3 src/model.py && python3 src/habits.py
+node src/grade.mjs            # ~1 giờ cho 1400 ván trên 2 nhân; lần sau chỉ chấm ván mới
+node src/bots.mjs 150         # ~15 phút
+COACH_KEY=... node src/build-results.mjs
 ```
-Cần Node 20 trở lên; Python 3 với numpy và scipy.
+Kiểm tra: `node test/verify-replay.mjs`, `node test/check-decisions.mjs`, `node test/verify-sim.mjs`,
+`python3 test/check-policy.py && node test/check-policy.mjs`, `node test/check-crypto.mjs`.
+Cần Node 20+ và Python 3 với numpy, scipy.
 
-Khi game ra phiên bản engine mới: thêm `engines/<APP_V mới>/engine.mjs`. Ván có phiên bản không có trong `engines/` sẽ dùng bản gần nhất trước nó, và `verify-replay` sẽ báo nếu tiền lệch.
+## Giới hạn đã biết
+- Đoán bài ẩn chỉ dùng các lần đối thủ bỏ lượt, chưa dùng việc họ chọn đánh lá nào.
+- "Nước tốt nhất" là tốt nhất trước chính những người này (mọi người đánh tiếp theo thói quen), không phải trước người đánh hoàn hảo.
+- Ván đã chấm giữ kết quả cũ khi mô hình học lại; đổi `GRADE_V` trong `src/grade-core.mjs` để chấm lại tất cả.
+- Bàn 4 người còn rất ít ván.
 
-## Một dòng quyết định
-| Trường | Ý nghĩa |
-|---|---|
-| `g`, `k`, `s`, `p` | ván, thứ tự nước, ghế, tên người |
-| `np`, `r`, `lead` | số người chơi, vòng thứ mấy, có phải mở vòng |
-| `tbl` | bộ đang trên bàn (`ty` loại, `c` lá, `by` ghế) hoặc `null` |
-| `h`, `pub` | bài trên tay, bài đã ra từ đầu ván |
-| `opp` | đối thủ theo thứ tự đi sau: ghế, số lá, đã bỏ vòng này chưa |
-| `legal`, `canPass`, `ch` | các nước hợp lệ, có được bỏ lượt, nước đã chọn (`-1` = bỏ lượt) |
-| `forced` | chỉ có một lựa chọn, không tính vào chấm |
-| `think`, `why` | thời gian nghĩ (ms), `manual` / `timeout` / `offline` / `auto` |
-| `hidden` | bài thật của đối thủ. Chỉ dùng để chấm, người chơi không biết |
-| `res`, `win` | tiền cuối ván của người này, có thắng không |
-
-Lá bài: số 0–51, `lá >> 2` = hạng (0 = 3 … 12 = 2), `lá & 3` = chất (♠ ♣ ♦ ♥).
+## Dữ liệu
+`data/` và `out/` không bao giờ lên repo (`.gitignore`). Lá bài: số 0–51, `lá >> 2` = hạng (0 = 3 … 12 = 2), `lá & 3` = chất (♠ ♣ ♦ ♥).
