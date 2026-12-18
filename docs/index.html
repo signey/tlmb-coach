@@ -150,7 +150,7 @@ function vTong() {
   const sorted = PL.filter((p) => P[p].lossPer != null).sort((a, b) => P[a].lossPer - P[b].lossPer);
   const lo = Math.min(0, ...sorted.map((p) => P[p].ci[0] ?? P[p].lossPer)), hi = Math.max(...sorted.map((p) => P[p].ci[1] ?? P[p].lossPer), 1);
   const X = (v) => ((v - lo) / (hi - lo)) * 100;
-  const skill = sorted.map((p, i) => { const x = P[p]; return `<div style="margin:8px 0"><div class="row"><b>${i + 1}. ${p}</b><span>${nf(x.lossPer, 2)}k mỗi quyết định <span class="mut">(${nf(x.ci[0], 1)}–${nf(x.ci[1], 1)})</span></span></div>
+  const skill = sorted.map((p, i) => { const x = P[p], pr = RES.profiles && RES.profiles[p]; return `<div style="margin:8px 0"><div class="row"><b>${pr ? pr.rank : i + 1}. ${p}${pr ? ` · ${nf(pr.score, 1)} điểm` : ''}</b><span>${nf(x.lossPer, 2)}k mỗi quyết định <span class="mut">(${nf(x.ci[0], 1)}–${nf(x.ci[1], 1)})</span></span></div>
     <div class="bar">${x.ci[0] != null ? `<i style="left:${X(x.ci[0])}%;width:${Math.max(1, X(x.ci[1]) - X(x.ci[0]))}%"></i>` : ''}<b style="left:calc(${X(x.lossPer)}% - 2px)"></b><u style="left:${X(0)}%"></u></div>
     <div class="mut">${nf(x.moves)} quyết định đã chấm · ${nf(x.sig)} lỗi rõ, tổng ${sk(-x.sigLoss)}</div></div>`; }).join('');
   const overlap = sorted.length > 1 && sorted.slice(1).some((p) => P[p].ci[0] != null && P[sorted[0]].ci[1] != null && P[p].ci[0] <= P[sorted[0]].ci[1]);
@@ -162,7 +162,7 @@ function vTong() {
   const A = RES.accuracy['Cả bàn'];
   return `
   <h2>Trình độ: mỗi quyết định mất bao nhiêu so với nước tốt nhất</h2>
-  <p class="mut">Càng gần 0 càng giỏi. Thanh mờ là khoảng tin cậy 90%, vạch vàng là 0. ${overlap ? 'Khoảng tin cậy của các người còn chồng lên nhau một phần: thứ hạng gần nhau chưa chắc chắn.' : 'Khoảng tin cậy tách hẳn nhau: thứ hạng đáng tin.'}</p>
+  <p class="mut">Càng gần 0 càng giỏi. Điểm = 100 − 10 × mức mất mỗi quyết định (máy = 100). Thanh mờ là khoảng tin cậy 90%, vạch vàng là 0. ${overlap ? 'Khoảng tin cậy của các người còn chồng lên nhau một phần: thứ hạng gần nhau chưa chắc chắn.' : 'Khoảng tin cậy tách hẳn nhau: thứ hạng đáng tin.'}</p>
   <div class="card">${skill || '<p class="mut">Chưa chấm.</p>'}</div>
   <h2>Tiền: phần may rủi và phần do cách đánh</h2>
   <p class="mut">"May rủi" là tiền kỳ vọng từ bài được chia nếu ai cũng đánh như người chơi trung bình của bàn. "Do cách đánh" = tiền thật − may rủi (chỉ tính các ván đã chấm). Cột cuối kèm biên độ 90%: khi biên độ lớn hơn chính con số thì chưa nói được gì, chủ yếu là nhiễu. Mức mất mỗi quyết định ở trên đáng tin hơn nhiều.</p>
@@ -182,37 +182,55 @@ function vTong() {
 
 // ===== Từng người =====
 function vNguoi() {
-  const x = RES.players[WHO], T = RES.table;
+  const x = RES.players[WHO], P = RES.profiles && RES.profiles[WHO];
   const chips = PL.map((p) => `<button class="chip ${p === WHO ? 'on' : ''}" data-a="who" data-v="${p}">${p}</button>`).join('');
-  const catRows = Object.keys(CAT).filter((k) => x.cats[k]).map((k) => {
-    const me = x.cats[k], all = T[k], d = me.loss - all.loss;
-    return `<tr><td style="white-space:normal">${CAT[k]}</td><td>${nf(me.n)}</td><td class="${d < -0.3 ? 'pos' : d > 0.3 ? 'neg' : ''}">${nf(me.loss, 2)}k</td><td>${nf(all.loss, 2)}k</td></tr>`;
-  }).join('');
-  const pats = (x.patterns || []).map((p) => { const [a, b] = p.k.split('>'); return `<tr><td>Chọn ${KIND[a]}, nên ${KIND[b]}</td><td>${nf(p.n)}</td><td class="neg">−${nf(p.loss)}k</td></tr>`; }).join('');
-  const H = RES.habits.situations;
-  const hab = Object.keys(SIT).filter((k) => H[k]).map((k) => {
-    const s = H[k].players[WHO], a = H[k].all;
-    if (!s || s.p == null) return '';
-    const diff = s.lo > a.p ? 'cao hơn bàn' : s.hi < a.p ? 'thấp hơn bàn' : 'như bàn';
-    return `<div style="margin:8px 0"><div class="row"><span>${SIT[k]}</span><span>${nf(s.p * 100)}% <span class="mut">(${nf(s.k)}/${nf(s.n)})</span></span></div>
-      <div class="bar"><i style="left:${s.lo * 100}%;width:${Math.max(1, (s.hi - s.lo) * 100)}%"></i><b style="left:calc(${s.p * 100}% - 2px)"></b><u style="left:${a.p * 100}%"></u></div>
-      <div class="mut">${esc(H[k].what)} · vạch vàng = cả bàn ${nf(a.p * 100)}% · <span class="${diff === 'như bàn' ? '' : 'warn'}">${diff}</span></div></div>`;
-  }).join('');
-  const tl = RES.habits.tell[WHO];
+  if (!P) return `<div class="chips">${chips}</div><p class="mut">Chưa có hồ sơ.</p>`;
+  const m = P.m;
+  const pct = (v) => (v == null ? '—' : nf(v * 100) + '%');
+  const mark = (r) => (r.sig > 0 ? ' <span class="warn">▲</span>' : r.sig < 0 ? ' <span class="warn">▼</span>' : '');
+  const row = (label, r) => (r && r.n ? `<tr><td style="white-space:normal">${label}</td><td>${pct(r.p)}${mark(r)}</td><td>${pct(r.other)}</td><td class="mut">${nf(r.n)}</td></tr>` : '');
+  const grp = (title, rows) => `<tr><td colspan="4" style="padding-top:12px"><b>${title}</b></td></tr>${rows.join('')}`;
+  const metrics = [
+    grp('Mở vòng', [row('Mở bằng lá đơn', m.leadSingle), row('Mở bằng đôi', m.leadPair), row('Mở bằng sảnh', m.leadStraight), row('Mở bằng sám', m.leadTriple), row('Mở bằng bộ có lá 2', m.leadTwo),
+      row('Có cả bộ lẫn rác (≥8 lá): mở bằng bộ', m.leadCombo), row('Mở lá đơn: đúng lá nhỏ nhất trên tay', m.leadLowest), row('Đối thủ còn 1–2 lá, có bộ mà vẫn mở lá đơn', m.leadSingleDanger)]),
+    grp('Chặn hay bỏ', [row('Chặn khi chặn được', m.beat), row('· đầu ván (≥10 lá)', m.beatEarly), row('· giữa ván (5–9 lá)', m.beatMid), row('· cuối ván (≤4 lá)', m.beatLate),
+      row('Chặn đôi, sám, sảnh', m.beatCombo), row('Chặn khi chủ bàn còn ≤3 lá', m.beatOwnerLow), row('Chặn bằng lá vừa đủ', m.beatCheapest), row('Dùng 2 dù có lá khác chặn được', m.beatWith2),
+      row('Tách bộ ra chặn dù có rác chặn được', m.beatBreak), row('Có tứ quý, đối thủ ra 2: chặt', m.chop)]),
+    grp('Lá 2', [row('Chỉ chặn được bằng 2 (đầu, giữa ván): giữ 2', m.hold2), row('Như trên, cuối ván: giữ 2', m.hold2Late), row('Đối thủ ra 2, mình có 2 lớn hơn: đè', m.over2)]),
+    grp('So với máy', [row('Đi đúng nước máy chọn', m.agree), row('Kém nước tốt nhất dưới 1k', m.near), row('· khi mở vòng: đúng nước máy', m.agreeLead), row('· khi theo vòng: đúng nước máy', m.agreeFollow), row('· khi còn ≤4 lá: đúng nước máy', m.agreeLate), row('Lỗi rõ (trên mỗi quyết định)', m.sig)]),
+    grp('Chia bài', [row('Tự bấm "Không chia"', m.keep)]),
+  ].join('');
+  const sits = Object.entries(P.sits).filter(([, v]) => v.n >= 30).map(([k, v]) => `<tr><td style="white-space:normal">${esc(v.title)}</td><td>${nf(v.n)}</td><td class="${v.sig < 0 ? 'pos' : v.sig > 0 ? 'neg' : ''}">${nf(v.mean, 2)}k</td><td>${nf(v.other, 2)}k</td></tr>`).join('');
+  const typ = (P.typical || []).map((t) => `<div class="card"><div class="row"><b>${esc(t.cat ? (P.sits[t.cat] || {}).title || '' : '')}</b><span class="neg">−${nf(t.loss)}k</span></div>
+    <p>${t.lead ? 'Mở vòng.' : `Trên bàn: ${cards(t.tbl)}`} Trên tay: ${cards(t.h)}</p>
+    <p class="mut">${t.opp.map((o) => `${esc(o.p)} ${o.n} lá${o.out ? ' (đã bỏ vòng)' : ''}`).join(' · ')} · bàn ${t.np} người</p>
+    <p>Đã chọn: ${mkey(t.chosen)} · Nên: ${mkey(t.best)} <span class="mut">(sai số ±${nf(t.se)}k)</span></p>
+    <button class="btn sec" data-a="goto" data-v="${esc(t.id)}">Xem cả ván</button></div>`).join('');
+  const text = P.text.filter((t) => t.h !== 'Trình độ').map((t) => `<div class="card"><h3>${esc(t.h)}</h3><p>${esc(t.t)}</p></div>`).join('');
+  const lvl = P.text.find((t) => t.h === 'Trình độ');
   return `<div class="chips">${chips}</div>
-  <div class="card"><div class="row"><h3>Trình độ</h3><span>${nf(x.lossPer, 2)}k mỗi quyết định</span></div>
-  <p class="mut">Khoảng tin cậy 90%: ${nf(x.ci[0], 1)}–${nf(x.ci[1], 1)}k. Trung bình mỗi ván mất ${nf(x.perGame, 1)}k so với đánh tốt nhất. ${nf(x.sig)} lỗi rõ ràng, tổng ${sk(-x.sigLoss)}.</p></div>
-  <h2>Mạnh, yếu ở giai đoạn nào</h2>
-  <p class="mut">Mức mất trung bình mỗi quyết định ở từng loại tình huống, so với cả bàn. Xanh = mất ít hơn bàn (mạnh), đỏ = mất nhiều hơn (yếu); chênh dưới 0,3k không tô.</p>
-  <div class="card tw"><table><thead><tr><th>Tình huống</th><th>Lần</th><th>${esc(WHO)}</th><th>Cả bàn</th></tr></thead><tbody>${catRows}</tbody></table></div>
-  <h2>Lỗi hay gặp</h2>
-  <p class="mut">Chỉ tính lỗi rõ ràng: mất từ 10k và lớn hơn 2 lần sai số.</p>
-  <div class="card tw">${pats ? `<table><thead><tr><th>Mẫu lỗi</th><th>Lần</th><th>Tổng mất</th></tr></thead><tbody>${pats}</tbody></table>` : '<p class="mut">Chưa có lỗi rõ ràng.</p>'}</div>
-  <h2>Thói quen</h2>
-  <div class="card">${hab}</div>
-  <div class="card"><h3>Thời gian nghĩ có lộ bài không</h3>
-  <p>Chỉ số đọc được: <b>${nf(tl.auc * 100)}%</b> <span class="mut">(${nf(tl.lo * 100)}–${nf(tl.hi * 100)}%; 50% = không lộ)</span></p>
-  <p class="mut">Bỏ lượt khi có bài chặn: nghĩ ${nf(tl.med_had, 1)} giây (trung vị). Khi không có: ${nf(tl.med_none, 1)} giây. Bỏ lượt chậm từ 3 giây thì ${nf(tl.slow_had.p * 100)}% số lần đang có bài chặn.</p></div>`;
+  <div class="card"><div class="row"><h3>Trình độ</h3><span style="font-size:22px;font-weight:600">${nf(P.score, 1)}<span class="mut" style="font-size:13px">/100</span></span></div>
+  <p class="mut">Hạng ${P.rank}/${P.of}${P.ties && P.ties.length ? ` (ngang ${esc(P.ties.join(', '))})` : ''} · máy = 100</p>
+  <div class="tw"><table><tbody>
+    <tr><td>Mất mỗi quyết định</td><td>${nf(x.lossPer, 2)}k <span class="mut">(${nf(x.ci[0], 1)}–${nf(x.ci[1], 1)})</span></td></tr>
+    <tr><td>Mất mỗi ván so với máy</td><td>${nf(x.perGame, 1)}k</td></tr>
+    <tr><td>Đúng nước máy chọn</td><td>${pct(m.agree.p)}</td></tr>
+    <tr><td>Kém nước tốt nhất dưới 1k</td><td>${pct(m.near.p)}</td></tr>
+    <tr><td>Lỗi rõ mỗi 100 quyết định</td><td>${nf(m.sig.p * 100, 1)} <span class="mut">(3 người kia ${nf(m.sig.other * 100, 1)})</span></td></tr>
+    <tr><td>Quyết định đã chấm</td><td>${nf(x.moves)}</td></tr>
+  </tbody></table></div>
+  <p class="mut" style="margin-top:6px">${esc(lvl ? lvl.t : '')}</p></div>
+  ${P.tags.length ? `<h2>Lối đánh</h2><div class="chips">${P.tags.map((t) => `<span class="chip">${esc(t)}</span>`).join('')}</div><p class="mut">Chỉ ghi những điểm khác 3 người kia rõ ràng (kiểm định, không phải do may rủi).</p>` : ''}
+  ${text}
+  <h2>Chỉ số chi tiết</h2>
+  <p class="mut">So với 3 người còn lại. ▲▼ = khác rõ ràng (chênh từ 3 điểm phần trăm và vượt mức dao động ngẫu nhiên). Cột cuối là số lần gặp.</p>
+  <div class="card tw"><table><thead><tr><th>Chỉ số</th><th>${esc(WHO)}</th><th>3 người kia</th><th>Lần</th></tr></thead><tbody>${metrics}</tbody></table></div>
+  <h2>Mất bao nhiêu ở từng loại tình huống</h2>
+  <p class="mut">Mất trung bình mỗi quyết định so với máy. Xanh = mất ít hơn 3 người kia rõ ràng, đỏ = mất nhiều hơn rõ ràng.</p>
+  <div class="card tw"><table><thead><tr><th>Tình huống</th><th>Lần</th><th>${esc(WHO)}</th><th>3 người kia</th></tr></thead><tbody>${sits}</tbody></table></div>
+  <h2>Lỗi điển hình</h2>
+  <p class="mut">${nf(P.nMistakes)} lỗi rõ. Dưới đây là những lỗi lớn nhất, mỗi loại tình huống một ví dụ.</p>
+  ${typ || '<p class="mut">Không có.</p>'}`;
 }
 
 // ===== Đối phó =====

@@ -3,6 +3,7 @@
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { seal } from './crypto.mjs';
+import { buildProfiles } from './profile.mjs';
 
 const ME = process.argv[2] || 'Tùng';
 const PL = ['Tùng', 'Việt', 'VA', 'Duy'];
@@ -143,11 +144,12 @@ for (const g of games) {
 }
 puzzles.sort((a, b) => b.loss - a.loss);
 
+const profiles = buildProfiles({ games, decisions: D, grades, habits, players, me: ME });
 const by = (p) => model.by_player[p];
 const results = {
   meta: { built: new Date().toISOString(), me: ME, games: games.length, graded: grades.length, moves: grades.reduce((t, g) => t + g.moves.length, 0),
     first: games[0].t0, last: games[games.length - 1].t0, cfg: grades[0] ? grades[0].stamp : null },
-  players, table, tips, habits, arena, tactics, audit, calibration,
+  players, table, tips, habits, arena, tactics, audit, calibration, profiles,
   accuracy: Object.fromEntries([...PL, 'Cả bàn'].map((p) => { const b = p === 'Cả bàn' ? model.overall : by(p); return [p, { n: b.n, random: b.random.top1, rule: b.rule.top1, shared: b.shared.top1, personal: b.personal.top1, gain: b.personal_vs_shared_ll }]; })),
   games: gameRows, puzzles: puzzles.slice(0, 80),
 };
