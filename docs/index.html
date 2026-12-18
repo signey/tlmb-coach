@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Tiến Lên · Dạy đánh</title>
+<style>
+:root { --bg:#14110f; --panel:#1f1a17; --line:#3a312b; --fg:#f2ece6; --mut:#a89c90; --acc:#c8506a; --ok:#5fb37c; --bad:#e0685c; --warn:#e0b45c; --red:#ff7a7a; --chip:#2b2420; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.5 -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; -webkit-text-size-adjust: 100%; }
+header { position: sticky; top: 0; z-index: 5; background: rgba(20,17,15,.96); border-bottom: 1px solid var(--line); padding: 10px 12px 0; }
+h1 { font-size: 17px; margin: 0 0 2px; font-weight: 600; }
+.sub { color: var(--mut); font-size: 12px; margin-bottom: 8px; }
+nav { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
+nav::-webkit-scrollbar { display: none; }
+nav button { flex: none; background: none; border: 0; color: var(--mut); padding: 8px 10px; font: inherit; font-size: 14px; border-bottom: 2px solid transparent; }
+nav button.on { color: var(--fg); border-color: var(--acc); }
+main { padding: 12px; max-width: 860px; margin: 0 auto; }
+h2 { font-size: 16px; margin: 18px 0 6px; font-weight: 600; }
+h3 { font-size: 14px; margin: 0 0 4px; font-weight: 600; }
+p { margin: 0 0 8px; }
+.mut { color: var(--mut); font-size: 13px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin-bottom: 10px; }
+.tw { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th, td { padding: 6px 6px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+th:first-child, td:first-child { text-align: left; }
+th { color: var(--mut); font-weight: 500; font-size: 12px; }
+.pos { color: var(--ok); } .neg { color: var(--bad); } .warn { color: var(--warn); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 10px; }
+.chip { background: var(--chip); border: 1px solid var(--line); color: var(--fg); border-radius: 16px; padding: 5px 12px; font: inherit; font-size: 13px; }
+.chip.on { background: var(--acc); border-color: var(--acc); }
+.c { display: inline-block; min-width: 26px; text-align: center; background: #f5efe6; color: #1b1b1b; border-radius: 4px; padding: 1px 3px; margin: 1px; font-weight: 600; font-size: 13px; }
+.c.r { color: #c0262d; }
+.bar { position: relative; height: 8px; background: var(--chip); border-radius: 4px; margin: 4px 0 2px; }
+.bar i { position: absolute; top: 0; height: 8px; border-radius: 4px; background: var(--acc); opacity: .35; }
+.bar b { position: absolute; top: -3px; width: 4px; height: 14px; border-radius: 2px; background: var(--fg); }
+.bar u { position: absolute; top: -4px; width: 2px; height: 16px; background: var(--warn); }
+.row { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.mv { border-bottom: 1px solid var(--line); padding: 6px 0; }
+.mv .hd { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.tag { font-size: 11px; padding: 1px 7px; border-radius: 10px; background: var(--chip); color: var(--mut); }
+.tag.bad { background: rgba(224,104,92,.18); color: var(--bad); }
+.tag.ok { background: rgba(95,179,124,.15); color: var(--ok); }
+.tag.unk { background: rgba(224,180,92,.12); color: var(--warn); }
+.det { margin-top: 6px; font-size: 13px; }
+.gl { display: flex; justify-content: space-between; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); cursor: pointer; }
+.btn { background: var(--acc); color: #fff; border: 0; border-radius: 8px; padding: 9px 14px; font: inherit; }
+.btn.sec { background: var(--chip); color: var(--fg); border: 1px solid var(--line); }
+.opt { display: block; width: 100%; text-align: left; margin: 5px 0; background: var(--chip); border: 1px solid var(--line); color: var(--fg); border-radius: 8px; padding: 8px 10px; font: inherit; }
+.opt.best { border-color: var(--ok); } .opt.pick { border-color: var(--acc); } .opt.wrong { border-color: var(--bad); }
+.lock { max-width: 420px; margin: 18vh auto; padding: 20px; text-align: center; }
+details summary { cursor: pointer; color: var(--mut); }
+.hidden { display: none !important; }
+</style>
+</head>
+<body>
+<div id="lock" class="lock"><h1>Tiến Lên · Dạy đánh</h1><p class="mut" id="lockmsg">Đang mở…</p></div>
+<div id="app" class="hidden">
+  <header>
+    <h1>Tiến Lên · Dạy đánh</h1>
+    <div class="sub" id="sub"></div>
+    <nav id="tabs">
+      <button data-t="tong" class="on">Tổng quan</button>
+      <button data-t="nguoi">Từng người</button>
+      <button data-t="doi">Đối phó</button>
+      <button data-t="van">Từng ván</button>
+      <button data-t="bai">Bài tập</button>
+      <button data-t="cach">Cách tính</button>
+    </nav>
+  </header>
+  <main id="view"></main>
+</div>
+<script>
+'use strict';
+const RANKS = ['3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A', '2'], SUITS = ['♠', '♣', '♦', '♥'];
+const PL = ['Tùng', 'Việt', 'VA', 'Duy'];
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const card = (c) => `<span class="c${(c & 3) >= 2 ? ' r' : ''}">${RANKS[c >> 2]}${SUITS[c & 3]}</span>`;
+const cards = (cs) => (cs && cs.length ? [...cs].sort((a, b) => a - b).map(card).join('') : '<span class="mut">—</span>');
+const mkey = (m) => (m === 'pass' ? '<span class="mut">bỏ lượt</span>' : cards(m.split('.').map(Number)));
+const nf = (v, d = 0) => (v == null || Number.isNaN(v) ? '—' : v.toLocaleString('vi-VN', { minimumFractionDigits: d, maximumFractionDigits: d }));
+const sk = (v) => (v == null ? '—' : (v > 0 ? '+' : v < 0 ? '−' : '') + nf(Math.abs(v)) + 'k');
+const cls = (v) => (v > 0 ? 'pos' : v < 0 ? 'neg' : '');
+const dt = (t) => new Date(t).toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+const day = (t) => new Date(t).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' });
+const KIND = { pass: 'bỏ lượt', two: 'đánh 2', ace: 'đánh A', single: 'lá đơn', pair: 'đôi', triple: 'sám', straight: 'sảnh', quad: 'tứ quý' };
+const CAT = { 'lead-early': 'Mở vòng · đầu ván (từ 10 lá)', 'lead-mid': 'Mở vòng · giữa ván (5–9 lá)', 'lead-late': 'Mở vòng · cuối ván (≤4 lá)', 'follow-early': 'Chặn hay bỏ · đầu ván', 'follow-mid': 'Chặn hay bỏ · giữa ván', 'follow-late': 'Chặn hay bỏ · cuối ván' };
+const SIT = { hold2: 'Giữ 2 · đầu/giữa ván', hold2_late: 'Giữ 2 · cuối ván', ov2: 'Đè 2', break: 'Tách bộ để chặn', lead_combo: 'Mở vòng bằng bộ', lead_vs1: 'Mở lá nhỏ khi đối thủ còn 1 lá', pass_free: 'Bỏ lượt dù có rác chặn được' };
+let RES = null, TAB = 'tong', WHO = null, GF = { p: 'all', only: false }, OPEN = null, PZ = { i: 0, pick: null };
+
+// ===== Mở khoá: khoá nằm sau dấu # trong link, không bao giờ gửi lên máy chủ =====
+async function unlock() {
+  const k = new URLSearchParams(location.hash.slice(1)).get('k');
+  const msg = (t) => { document.getElementById('lockmsg').textContent = t; };
+  if (!k) return msg('Trang này chỉ mở được bằng link có mã.');
+  try {
+    const r = await fetch('data/results.json?' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) return msg('Chưa có dữ liệu. Chờ lần chạy tự động tiếp theo.');
+    const box = await r.json();
+    const b = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+    const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(k), 'PBKDF2', false, ['deriveKey']);
+    const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: b(box.salt), iterations: box.iter }, base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+    let pt;
+    try { pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b(box.iv) }, key, b(box.ct)); } catch { return msg('Sai mã trong link.'); }
+    const txt = await new Response(new Blob([pt]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+    RES = JSON.parse(txt);
+  } catch (e) { return msg('Không mở được dữ liệu: ' + e.message); }
+  WHO = RES.meta.me;
+  document.getElementById('lock').classList.add('hidden');
+  document.getElementById('app').classList.remove('hidden');
+  const m = RES.meta;
+  document.getElementById('sub').textContent = `${nf(m.games)} ván · ${day(m.first)}–${day(m.last)} · đã chấm ${nf(m.graded)} ván, ${nf(m.moves)} nước · cập nhật ${dt(m.built)}`;
+  render();
+}
+
+document.getElementById('tabs').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-t]'); if (!b) return;
+  TAB = b.dataset.t; OPEN = null;
+  document.querySelectorAll('#tabs button').forEach((x) => x.classList.toggle('on', x === b));
+  render(); window.scrollTo(0, 0);
+});
+document.getElementById('view').addEventListener('click', (e) => {
+  const t = e.target.closest('[data-a]'); if (!t) return;
+  const a = t.dataset.a;
+  if (a === 'who') WHO = t.dataset.v;
+  else if (a === 'gp') GF.p = t.dataset.v;
+  else if (a === 'gonly') GF.only = !GF.only;
+  else if (a === 'open') { OPEN = t.dataset.v; window.scrollTo(0, 0); }
+  else if (a === 'close') OPEN = null;
+  else if (a === 'mv') { const d = document.getElementById('d' + t.dataset.v); if (d) d.classList.toggle('hidden'); return; }
+  else if (a === 'pick') PZ.pick = +t.dataset.v;
+  else if (a === 'pnext') { PZ.i = (PZ.i + 1) % RES.puzzles.length; PZ.pick = null; }
+  else if (a === 'pprev') { PZ.i = (PZ.i - 1 + RES.puzzles.length) % RES.puzzles.length; PZ.pick = null; }
+  else if (a === 'goto') { TAB = 'van'; OPEN = t.dataset.v; document.querySelectorAll('#tabs button').forEach((x) => x.classList.toggle('on', x.dataset.t === 'van')); }
+  render();
+});
+
+function render() {
+  const v = document.getElementById('view');
+  v.innerHTML = { tong: vTong, nguoi: vNguoi, doi: vDoi, van: vVan, bai: vBai, cach: vCach }[TAB]();
+}
+
+// ===== Tổng quan =====
+function vTong() {
+  const P = RES.players, acc = RES.accuracy;
+  const rows = PL.map((p) => { const x = P[p]; return `<tr><td>${p}</td><td>${nf(x.games)}</td><td class="${cls(x.money)}">${sk(x.money)}</td><td class="${cls(x.luck)}">${sk(x.luck)}</td><td class="${cls(x.skill)}">${sk(x.skill)}</td></tr>`; }).join('');
+  const sorted = PL.filter((p) => P[p].lossPer != null).sort((a, b) => P[a].lossPer - P[b].lossPer);
+  const lo = Math.min(0, ...sorted.map((p) => P[p].ci[0] ?? P[p].lossPer)), hi = Math.max(...sorted.map((p) => P[p].ci[1] ?? P[p].lossPer), 1);
+  const X = (v) => ((v - lo) / (hi - lo)) * 100;
+  const skill = sorted.map((p, i) => { const x = P[p]; return `<div style="margin:8px 0"><div class="row"><b>${i + 1}. ${p}</b><span>${nf(x.lossPer, 2)}k mỗi quyết định <span class="mut">(${nf(x.ci[0], 1)}–${nf(x.ci[1], 1)})</span></span></div>
+    <div class="bar">${x.ci[0] != null ? `<i style="left:${X(x.ci[0])}%;width:${Math.max(1, X(x.ci[1]) - X(x.ci[0]))}%"></i>` : ''}<b style="left:calc(${X(x.lossPer)}% - 2px)"></b><u style="left:${X(0)}%"></u></div>
+    <div class="mut">${nf(x.moves)} quyết định đã chấm · ${nf(x.sig)} lỗi rõ, tổng ${sk(-x.sigLoss)}</div></div>`; }).join('');
+  const overlap = sorted.length > 1 && sorted.slice(1).some((p) => P[p].ci[0] != null && P[sorted[0]].ci[1] != null && P[p].ci[0] <= P[sorted[0]].ci[1]);
+  const b = RES.bots;
+  const botRows = b ? Object.entries(b.vs).map(([o, x]) => `<tr><td>${esc(o)}</td><td>${nf(x.games)}</td><td class="${cls(x.imit)}">${nf(x.imit * 10, 1)}k</td><td class="${cls(x.search)}">${nf(x.search * 10, 1)}k</td><td class="${cls(x.gain)}">${x.gain > 0 ? '+' : ''}${nf(x.gain * 10, 1)}k ± ${nf(x.se * 10 * 1.645, 1)}</td></tr>`).join('') : '';
+  const A = RES.accuracy['Cả bàn'];
+  return `
+  <h2>Trình độ: mỗi quyết định mất bao nhiêu so với nước tốt nhất</h2>
+  <p class="mut">Càng gần 0 càng giỏi. Thanh mờ là khoảng tin cậy 90%, vạch vàng là 0. ${overlap ? 'Khoảng tin cậy của các người còn chồng lên nhau một phần: thứ hạng gần nhau chưa chắc chắn.' : 'Khoảng tin cậy tách hẳn nhau: thứ hạng đáng tin.'}</p>
+  <div class="card">${skill || '<p class="mut">Chưa chấm.</p>'}</div>
+  <h2>Tiền: phần may rủi và phần do cách đánh</h2>
+  <p class="mut">"May rủi" là tiền kỳ vọng từ bài được chia nếu ai cũng đánh như người chơi trung bình của bàn. "Do cách đánh" = tiền thật − may rủi (chỉ tính các ván đã chấm). Con số này còn dao động nhiều; mức mất mỗi quyết định ở trên đáng tin hơn.</p>
+  <div class="card tw"><table><thead><tr><th>Người</th><th>Ván</th><th>Tiền thật</th><th>May rủi</th><th>Do cách đánh</th></tr></thead><tbody>${rows}</tbody></table></div>
+  <h2>Máy có đánh hay hơn thật không</h2>
+  ${b ? `<p class="mut">Bàn 2 người, ${nf(b.deals)} bộ bài mỗi đối thủ, mỗi bộ đánh 2 lần đổi tay. So tiền trung bình mỗi ván của ${esc(b.me)} khi đánh theo thói quen (bot bắt chước) và khi đánh theo máy, trước bot bắt chước từng đối thủ. Cột cuối kèm biên độ 90%.</p>
+  <div class="card tw"><table><thead><tr><th>Đối thủ</th><th>Ván</th><th>Theo thói quen</th><th>Theo máy</th><th>Máy hơn</th></tr></thead><tbody>${botRows}</tbody></table></div>` : '<p class="mut">Chưa chạy.</p>'}
+  <h2>Thói quen dễ đoán tới đâu</h2>
+  <p class="mut">Mô hình học trên 80% số ván, đoán trúng ${nf(A.personal * 100, 1)}% nước đi ở 20% ván giấu (đoán bừa: ${nf(A.random * 100, 1)}%).</p>
+  <div class="card tw"><table><thead><tr><th>Người</th><th>Luật đơn giản</th><th>Mô hình chung</th><th>Mô hình riêng</th></tr></thead><tbody>${PL.map((p) => { const x = RES.accuracy[p]; return `<tr><td>${p}</td><td>${nf(x.rule * 100, 1)}%</td><td>${nf(x.shared * 100, 1)}%</td><td>${nf(x.personal * 100, 1)}%</td></tr>`; }).join('')}</tbody></table></div>`;
+}
+
+// ===== Từng người =====
+function vNguoi() {
+  const x = RES.players[WHO], T = RES.table;
+  const chips = PL.map((p) => `<button class="chip ${p === WHO ? 'on' : ''}" data-a="who" data-v="${p}">${p}</button>`).join('');
+  const catRows = Object.keys(CAT).filter((k) => x.cats[k]).map((k) => {
+    const me = x.cats[k], all = T[k], d = me.loss - all.loss;
+    return `<tr><td>${CAT[k]}</td><td>${nf(me.n)}</td><td>${nf(me.loss, 2)}k</td><td>${nf(all.loss, 2)}k</td><td class="${d < -0.3 ? 'pos' : d > 0.3 ? 'neg' : ''}">${d < -0.3 ? 'mạnh' : d > 0.3 ? 'yếu' : 'ngang'}</td></tr>`;
+  }).join('');
+  const pats = (x.patterns || []).map((p) => { const [a, b] = p.k.split('>'); return `<tr><td>Chọn ${KIND[a]}, nên ${KIND[b]}</td><td>${nf(p.n)}</td><td class="neg">−${nf(p.loss)}k</td></tr>`; }).join('');
+  const H = RES.habits.situations;
+  const hab = Object.keys(SIT).filter((k) => H[k]).map((k) => {
+    const s = H[k].players[WHO], a = H[k].all;
+    if (!s || s.p == null) return '';
+    const diff = s.lo > a.p ? 'cao hơn bàn' : s.hi < a.p ? 'thấp hơn bàn' : 'như bàn';
+    return `<div style="margin:8px 0"><div class="row"><span>${SIT[k]}</span><span>${nf(s.p * 100)}% <span class="mut">(${nf(s.k)}/${nf(s.n)})</span></span></div>
+      <div class="bar"><i style="left:${s.lo * 100}%;width:${Math.max(1, (s.hi - s.lo) * 100)}%"></i><b style="left:calc(${s.p * 100}% - 2px)"></b><u style="left:${a.p * 100}%"></u></div>
+      <div class="mut">${esc(H[k].what)} · vạch vàng = cả bàn ${nf(a.p * 100)}% · <span class="${diff === 'như bàn' ? '' : 'warn'}">${diff}</span></div></div>`;
+  }).join('');
+  const tl = RES.habits.tell[WHO];
+  return `<div class="chips">${chips}</div>
+  <div class="card"><div class="row"><h3>Trình độ</h3><span>${nf(x.lossPer, 2)}k mỗi quyết định</span></div>
+  <p class="mut">Khoảng tin cậy 90%: ${nf(x.ci[0], 1)}–${nf(x.ci[1], 1)}k. Trung bình mỗi ván mất ${nf(x.perGame, 1)}k so với đánh tốt nhất. ${nf(x.sig)} lỗi rõ ràng, tổng ${sk(-x.sigLoss)}.</p></div>
+  <h2>Mạnh, yếu ở giai đoạn nào</h2>
+  <p class="mut">Mức mất trung bình mỗi quyết định ở từng loại tình huống, so với cả bàn. Chênh dưới 0,3k coi là ngang.</p>
+  <div class="card tw"><table><thead><tr><th>Tình huống</th><th>Lần</th><th>${esc(WHO)}</th><th>Cả bàn</th><th></th></tr></thead><tbody>${catRows}</tbody></table></div>
+  <h2>Lỗi hay gặp</h2>
+  <p class="mut">Chỉ tính lỗi rõ ràng: mất từ 10k và lớn hơn 2 lần sai số.</p>
+  <div class="card tw">${pats ? `<table><thead><tr><th>Mẫu lỗi</th><th>Lần</th><th>Tổng mất</th></tr></thead><tbody>${pats}</tbody></table>` : '<p class="mut">Chưa có lỗi rõ ràng.</p>'}</div>
+  <h2>Thói quen</h2>
+  <div class="card">${hab}</div>
+  <div class="card"><h3>Thời gian nghĩ có lộ bài không</h3>
+  <p>Chỉ số đọc được: <b>${nf(tl.auc * 100)}%</b> <span class="mut">(${nf(tl.lo * 100)}–${nf(tl.hi * 100)}%; 50% = không lộ)</span></p>
+  <p class="mut">Bỏ lượt khi có bài chặn: nghĩ ${nf(tl.med_had, 1)} giây (trung vị). Khi không có: ${nf(tl.med_none, 1)} giây. Bỏ lượt chậm từ 3 giây thì ${nf(tl.slow_had.p * 100)}% số lần đang có bài chặn.</p></div>`;
+}
+
+// ===== Đối phó =====
+function vDoi() {
+  return `<p class="mut">Chỉ liệt kê thói quen khác cả bàn rõ ràng (khoảng tin cậy 90% không chạm mức cả bàn) và gặp từ 20 lần. Phần "Gợi ý" là cách tận dụng, chưa được máy kiểm chứng riêng.</p>` +
+    PL.filter((p) => p !== RES.meta.me).map((p) => {
+      const t = RES.tips[p] || [];
+      return `<h2>${esc(p)}</h2><div class="card">${t.length ? t.map((x) => `<p>${esc(x.text)}<br><span class="mut">Gợi ý: ${esc(x.hint)}</span></p>`).join('') : '<p class="mut">Chưa thấy thói quen nào khác bàn rõ ràng.</p>'}</div>`;
+    }).join('') +
+    `<h2>Chính ${esc(RES.meta.me)} bị đọc thế nào</h2><div class="card">${(RES.tips[RES.meta.me] || []).map((x) => `<p>${esc(x.text)}</p>`).join('') || '<p class="mut">Không có điểm lộ rõ.</p>'}</div>`;
+}
+
+// ===== Từng ván =====
+function gradeTag(g) {
+  if (!g) return '';
+  const [best, chosen, cv, loss, se] = g;
+  if (best === chosen) return '<span class="tag ok">tốt nhất</span>';
+  if (cv > 0 && loss >= 1 && loss > 2 * se) return `<span class="tag bad">sai −${nf(loss * 10)}k</span>`;
+  if (loss >= 0.5) return `<span class="tag unk">có thể hơn ${nf(loss * 10)}k</span>`;
+  return '<span class="tag">gần tốt nhất</span>';
+}
+function vVan() {
+  if (OPEN) return vGame(RES.games.find((g) => g.id === OPEN));
+  const chips = ['all', ...PL].map((p) => `<button class="chip ${GF.p === p ? 'on' : ''}" data-a="gp" data-v="${p}">${p === 'all' ? 'Tất cả' : p}</button>`).join('') +
+    `<button class="chip ${GF.only ? 'on' : ''}" data-a="gonly">Có lỗi rõ</button>`;
+  let list = RES.games.slice().reverse();
+  if (GF.p !== 'all') list = list.filter((g) => g.a[g.n.indexOf(GF.p)]);
+  if (GF.only) list = list.filter((g) => Object.values(g.gr).some((x) => x[2] > 0 && x[3] >= 1 && x[3] > 2 * x[4] && (GF.p === 'all' || true)));
+  const rows = list.slice(0, 300).map((g) => {
+    const who = g.n.map((n, i) => (g.a[i] ? `${n} <span class="${cls(g.d[i])}">${sk(g.d[i] / 1000)}</span>` : '')).filter(Boolean).join(' · ');
+    const bad = Object.values(g.gr).filter((x) => x[2] > 0 && x[3] >= 1 && x[3] > 2 * x[4]).length;
+    return `<div class="gl" data-a="open" data-v="${esc(g.id)}"><div><div>${who}</div><div class="mut">${dt(g.t)} · ${esc(g.id.split('/')[0].slice(-4))} #${+g.id.split('/')[1]}</div></div><div class="mut">${bad ? `<span class="tag bad">${bad} lỗi</span>` : ''}</div></div>`;
+  }).join('');
+  return `<div class="chips">${chips}</div><p class="mut">${nf(list.length)} ván${list.length > 300 ? ', hiện 300 ván mới nhất' : ''}.</p><div class="card">${rows || '<p class="mut">Không có ván.</p>'}</div>`;
+}
+function vGame(g) {
+  if (!g) return '<p>Không thấy ván.</p>';
+  const hands = g.h.map((h) => h.slice());
+  let tbl = null;
+  const items = g.mv.map(([s, cs, think, auto], k) => {
+    const before = hands[s].slice(), tb = tbl;
+    if (cs) { hands[s] = hands[s].filter((c) => !cs.includes(c)); tbl = cs; }
+    const gr = g.gr[k];
+    let det = `<div>Trên tay: ${cards(before)}</div>`;
+    if (tb) det += `<div class="mut">Bàn lúc đó: ${cards(tb)}</div>`;
+    if (gr) {
+      const [best, chosen, cv, loss, se, cands] = gr;
+      det += `<table style="margin-top:6px"><thead><tr><th>Lựa chọn</th><th>Tiền kỳ vọng</th></tr></thead><tbody>${cands.map(([m, ev], i) => `<tr><td>${mkey(m)} ${i === chosen ? '<span class="tag">đã chọn</span>' : ''} ${i === best ? '<span class="tag ok">tốt nhất</span>' : ''}</td><td class="${cls(ev)}">${nf(ev * 10, 1)}k</td></tr>`).join('')}</tbody></table>
+      <div class="mut">Sai số của chênh lệch: ±${nf(se * 10, 1)}k.</div>`;
+    }
+    return `<div class="mv"><div class="hd" data-a="mv" data-v="${k}"><span class="mut">${k + 1}.</span><b>${esc(g.n[s])}</b> ${cs ? cards(cs) : '<span class="mut">bỏ lượt</span>'} ${auto ? '<span class="tag">tự động</span>' : ''} ${think != null ? `<span class="mut">${nf(think / 1000, 1)}s</span>` : ''} ${gradeTag(gr)}</div><div class="det hidden" id="d${k}">${det}</div></div>`;
+  }).join('');
+  const head = g.n.map((n, i) => (g.a[i] ? `<tr><td>${esc(n)}</td><td style="text-align:left;white-space:normal">${cards(g.h[i])}</td><td class="${cls(g.d[i])}">${sk(g.d[i] / 1000)}</td><td>${g.dv && g.dv[i] != null ? sk(g.dv[i] * 10) : '—'}</td></tr>` : '')).join('');
+  return `<button class="btn sec" data-a="close">← Danh sách ván</button>
+  <h2>${dt(g.t)} · #${+g.id.split('/')[1]}</h2>
+  <div class="card tw"><table><thead><tr><th>Người</th><th style="text-align:left">Bài chia</th><th>Tiền</th><th>Kỳ vọng từ bài</th></tr></thead><tbody>${head}</tbody></table></div>
+  ${g.i ? '<p>Tới trắng: ván kết thúc ngay khi chia.</p>' : `<p class="mut">Chạm vào một nước để xem bài trên tay và tiền kỳ vọng của từng lựa chọn.</p><div class="card">${items}</div>`}`;
+}
+
+// ===== Bài tập =====
+function vBai() {
+  const Z = RES.puzzles;
+  if (!Z.length) return '<p class="mut">Chưa có bài tập.</p>';
+  const z = Z[PZ.i];
+  const opp = z.opp.map((o) => `${esc(o.p)}: ${o.n} lá${o.out ? ' (đã bỏ vòng này)' : ''}`).join(' · ');
+  const opts = z.cands.map(([m, ev], i) => {
+    let c = '';
+    if (PZ.pick != null) c = i === z.best ? 'best' : i === PZ.pick ? 'wrong' : '';
+    return `<button class="opt ${c}" data-a="pick" data-v="${i}">${mkey(m)}${PZ.pick != null ? ` <span class="${cls(ev)}" style="float:right">${nf(ev * 10, 1)}k</span>` : ''}</button>`;
+  }).join('');
+  const reveal = PZ.pick == null ? '' : `<div class="card">${PZ.pick === z.best ? '<p class="pos">Đúng nước tốt nhất.</p>' : `<p>Nước tốt nhất: ${mkey(z.cands[z.best][0])}.</p>`}
+    <p class="mut">Hôm đó anh chọn ${mkey(z.cands[z.chosen][0])}, mất khoảng ${nf(z.loss * 10)}k (sai số ±${nf(z.se * 10)}k). Tiền kỳ vọng tính khi mọi người đánh tiếp theo thói quen của họ.</p>
+    <button class="btn sec" data-a="goto" data-v="${esc(z.id)}">Xem cả ván</button></div>`;
+  return `<p class="mut">Bài ${PZ.i + 1}/${Z.length}: các tình huống ${esc(RES.meta.me)} mất nhiều nhất. Chọn nước anh sẽ đánh.</p>
+  <div class="card"><p>${z.lead ? '<b>Anh mở vòng.</b>' : `Trên bàn: ${cards(z.tbl.c)}`}</p><p>Trên tay (${z.h.length} lá): ${cards(z.h)}</p><p class="mut">${opp} · bàn ${z.np} người · đã ra ${z.pub} lá</p></div>
+  ${opts}${reveal}
+  <div class="row" style="margin-top:10px"><button class="btn sec" data-a="pprev">← Bài trước</button><button class="btn" data-a="pnext">Bài sau →</button></div>`;
+}
+
+// ===== Cách tính =====
+function vCach() {
+  const m = RES.meta;
+  return `<div class="card">
+  <h3>Dữ liệu</h3><p>Mọi ván lưu trên Firebase, phát lại bằng đúng engine của phiên bản game lúc chơi; tiền tính lại phải khớp từng ván. Chỉ chấm quyết định thật: có từ 2 lựa chọn và người chơi tự bấm.</p>
+  <h3>Thói quen</h3><p>Mô hình lựa chọn: mỗi nước hợp lệ được mô tả bằng 29 đặc trưng (loại bộ, lá cao nhất, có dùng 2/A, có phá bộ, lá rác còn lại, đối thủ sắp về…). Mỗi người có trọng số riêng, co về mức chung khi ít dữ liệu. Kiểm tra trên 20% ván giấu hẳn.</p>
+  <h3>Chấm từng nước</h3><p>Ở mỗi quyết định, máy rút ${nf(128)} bộ bài khả dĩ cho đối thủ từ những lá người chơi chưa thấy, cân theo mức khớp với các lần đối thủ đã bỏ lượt trong ván (theo thói quen của chính họ), rồi lấy lại 64 bộ. Với mỗi bộ, máy thử từng lựa chọn rồi mô phỏng tới hết ván, mọi người đánh tiếp theo thói quen của họ (cuối ván ít bài thì giải chính xác). Tiền kỳ vọng tính đúng luật nhà: cóng, thối 2, chặt và chặt đè.</p>
+  <p>Mức mất ở trang Tổng quan dùng cách chọn nước tốt nhất trên một nửa số bộ bài và đo trên nửa còn lại, để nhiễu không làm phóng đại mức mất. "Lỗi rõ" = mất từ 10k và lớn hơn 2 lần sai số.</p>
+  <h3>May rủi</h3><p>Tiền kỳ vọng từ bài được chia: mô phỏng 160 lần từ lúc chia, mọi người đánh như người chơi trung bình của bàn.</p>
+  <h3>Giới hạn</h3><p>Máy đoán bài ẩn chỉ dựa vào những lần đối thủ bỏ lượt, chưa dựa vào việc họ chọn đánh lá nào. Tiền kỳ vọng giả định mọi người đánh tiếp theo thói quen, nên "nước tốt nhất" là tốt nhất trước chính những người này, không phải trước người đánh hoàn hảo. Bàn 4 người còn rất ít ván.</p>
+  <p class="mut">Cấu hình chấm: ${esc(m.cfg || '—')}.</p></div>`;
+}
+
+unlock();
+window.addEventListener('hashchange', () => location.reload());
+</script>
+</body>
+</html>

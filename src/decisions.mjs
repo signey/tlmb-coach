@@ -42,6 +42,11 @@ export async function decisionsOf(room, rec) {
       think: prevT == null ? null : m.t - prevT,
       why: m.k === 'x' ? m.why || 'manual' : m.auto ? 'auto' : 'manual',
       hidden: Object.fromEntries(opp.map((o) => [o.s, sorted(g.hands[o.s])])),
+      // để mô phỏng tính tiền đúng: ai đã đánh lá nào (cóng), chuỗi chặt trong vòng, số lần nhường mở vòng
+      played: [s, ...opp.map((o) => o.s)].map((i) => !!g.playedAny[i]),
+      chain: { qc: g.quadChain || 0, sc: g.straightChain || 0, list: (g.chainIdx || []).map((i) => ({ a: g.chops[i].amount / 10000, to: g.chops[i].to != null ? g.chops[i].to : g.chops[i].by })) },
+      opens: g.openPasses || 0,
+      seats: [s, ...opp.map((o) => o.s)],
     });
     if (m.k !== 'x') seen.push(...m.c);
     prevT = m.t;

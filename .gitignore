@@ -1,5 +1,5 @@
 # Dữ liệu ván và kết quả phân tích là riêng tư — không bao giờ đưa lên repo public
-data/
-out/
+/data/
+/out/
 node_modules/
 __pycache__/

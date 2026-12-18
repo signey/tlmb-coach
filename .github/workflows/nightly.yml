@@ -1,0 +1,122 @@
+# Mỗi đêm: kéo ván mới từ Firebase → phát lại, kiểm tra → học thói quen → chấm ván mới → (Chủ nhật) cho máy đấu bot
+# → mã hoá kết quả vào docs/data/results.json → GitHub Pages tự cập nhật trang.
+# Cần 2 secret: STATS_KEY (mã trang thống kê, để đọc Firebase) và COACH_KEY (mã mở trang dạy đánh).
+name: Cập nhật dạy đánh
+
+on:
+  schedule:
+    - cron: '17 20 * * *'   # 03:17 giờ Việt Nam mỗi ngày
+  workflow_dispatch:
+    inputs:
+      bots:
+        description: 'Chạy cả phần máy đấu bot (lâu hơn ~15 phút)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: coach
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Lấy engine mới nhất của game
+        uses: actions/checkout@v4
+        with:
+          repository: signey/tlmb
+          path: tlmb-game
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - run: pip install numpy scipy
+
+      - name: Thêm engine phiên bản mới (nếu game vừa cập nhật)
+        run: |
+          V=$(grep -o "APP_V = '[0-9a-z]*'" tlmb-game/engine.mjs | cut -d"'" -f2)
+          if [ -n "$V" ] && [ ! -f "engines/$V/engine.mjs" ]; then
+            mkdir -p "engines/$V" && cp tlmb-game/engine.mjs "engines/$V/engine.mjs"
+            echo "Thêm engine $V"
+          fi
+
+      - name: Khôi phục kết quả chấm lần trước
+        uses: actions/cache/restore@v4
+        with:
+          path: out/grades.jsonl.gz
+          key: grades-${{ github.run_id }}
+          restore-keys: grades-
+
+      - name: Kéo ván từ Firebase
+        env:
+          STATS_KEY: ${{ secrets.STATS_KEY }}
+        run: node src/fetch-firebase.mjs
+
+      - name: Phát lại và kiểm tra tiền từng ván
+        run: |
+          node test/verify-replay.mjs data/export-firebase.json || echo "::warning::Có ván phát lại không khớp tiền (xem log). Các ván đó bị bỏ qua."
+          node src/ingest.mjs data/export-firebase.json
+          node test/check-decisions.mjs
+          node test/verify-sim.mjs data/export-firebase.json || echo "::warning::Bộ mô phỏng nhanh lệch tiền ở vài ván."
+
+      - name: Học thói quen
+        run: |
+          python3 src/model.py
+          python3 src/habits.py
+
+      - name: Chấm ván mới
+        run: node src/grade.mjs 4
+
+      - name: Lưu kết quả chấm
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: out/grades.jsonl.gz
+          key: grades-${{ github.run_id }}
+
+      - name: Khôi phục kết quả máy đấu bot
+        uses: actions/cache/restore@v4
+        with:
+          path: out/bots.json
+          key: bots-${{ github.run_id }}
+          restore-keys: bots-
+
+      - name: Máy đấu bot (Chủ nhật hoặc khi bấm chạy tay)
+        run: |
+          if [ "$(date -u +%u)" = "6" ] || [ "${{ inputs.bots }}" = "true" ] || [ ! -f out/bots.json ]; then
+            node src/bots.mjs 150
+          else
+            echo "Bỏ qua (chỉ chạy tối thứ Bảy theo giờ UTC, tức sáng Chủ nhật giờ VN)"
+          fi
+
+      - name: Lưu kết quả máy đấu bot
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: out/bots.json
+          key: bots-${{ github.run_id }}
+
+      - name: Mã hoá kết quả cho trang
+        env:
+          COACH_KEY: ${{ secrets.COACH_KEY }}
+        run: node src/build-results.mjs
+
+      - name: Đẩy trang và engine mới lên repo
+        run: |
+          git config user.name "tlmb-coach bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add docs/data/results.json engines
+          if git diff --cached --quiet; then echo "Không có gì mới"; exit 0; fi
+          git commit -m "Cập nhật kết quả $(date -u +%F)"
+          git push

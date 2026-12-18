@@ -1,0 +1,111 @@
+// Chính sách "bắt chước": mô hình lựa chọn của giai đoạn 2 (src/features.py + src/model.py) viết lại bằng JS
+// để chạy nhanh trong mô phỏng. Đặc trưng phải giống hệt bản Python (test/check-policy.mjs kiểm tra).
+const R = (c) => c >> 2, S = (c) => c & 3, RED = (c) => (c & 3) >= 2, TWO = (c) => c >> 2 === 12, ACE = (c) => c >> 2 === 11;
+
+export const FEATS = ['single', 'pair', 'triple', 'straight', 'quad',
+  'n_cards', 'top_rank', 'use_2', 'use_A', 'lowest_of_type', 'broke', 'junk_played', 'junk_after', 'win_now',
+  'lead_single', 'lead_ncards', 'lead_top', 'lead_junk_single', 'danger_top', 'danger_single', 'chop',
+  'pass', 'pass_need2', 'pass_needbreak', 'pass_table2', 'pass_danger', 'pass_owner_low', 'pass_late', 'pass_np3'];
+const FI = Object.fromEntries(FEATS.map((f, i) => [f, i]));
+export const NF = FEATS.length;
+
+// Tập lá nằm trong ít nhất một bộ nhiều lá (đôi cùng màu / đôi 2, sám, tứ quý, sảnh đồng chất ≥ 3).
+export function comboCards(hand) {
+  const inc = new Set(), by = new Map();
+  for (const c of hand) { const r = R(c); if (!by.has(r)) by.set(r, []); by.get(r).push(c); }
+  for (const g of by.values()) {
+    if (g.length >= 3) g.forEach((c) => inc.add(c));
+    else if (g.length === 2 && (RED(g[0]) === RED(g[1]) || TWO(g[0]))) g.forEach((c) => inc.add(c));
+  }
+  for (let s = 0; s < 4; s++) {
+    const xs = hand.filter((c) => S(c) === s && !TWO(c)).sort((a, b) => a - b);
+    let run = [];
+    for (const c of xs) {
+      if (run.length && R(c) !== R(run[run.length - 1]) + 1) { if (run.length >= 3) run.forEach((z) => inc.add(z)); run = []; }
+      run.push(c);
+    }
+    if (run.length >= 3) run.forEach((z) => inc.add(z));
+  }
+  return inc;
+}
+const ctype = (cards) => {
+  const n = cards.length;
+  if (n === 1) return 'single';
+  if (new Set(cards.map(R)).size === 1) return n === 2 ? 'pair' : n === 3 ? 'triple' : 'quad';
+  return n === 8 ? 'quad' : 'straight';
+};
+const maxOf = (a) => { let m = -1; for (const x of a) if (x > m) m = x; return m; };
+
+// st: { hand, legal: [[lá]], canPass, lead, table: [lá]|null, tableBy: chỉ số người đánh bàn (trong oppN) , oppN: [số lá đối thủ theo thứ tự], ownerN, np }
+// Trả về mảng vector đặc trưng (lựa chọn bỏ lượt ở cuối nếu có).
+export function features(st) {
+  const { hand, legal, lead } = st;
+  const hs = new Set(hand), inc0 = comboCards(hand);
+  const junk0 = new Set(hand.filter((c) => !inc0.has(c) && !TWO(c)));
+  const oppMinAll = st.oppN.length ? Math.min(...st.oppN) : 13;
+  const danger = oppMinAll <= 2 ? 1 : 0;
+  const byType = new Map();
+  legal.forEach((c, i) => {
+    const k = ctype(c) + c.length, top = maxOf(c);
+    const cur = byType.get(k);
+    if (!cur || top < cur[0] || (top === cur[0] && i < cur[1])) byType.set(k, [top, i]);
+  });
+  const lowest = new Set([...byType.values()].map((x) => x[1]));
+  const rows = [];
+  legal.forEach((c, i) => {
+    const x = new Float64Array(NF), t = ctype(c), top = maxOf(c);
+    x[FI[t]] = 1;
+    const cs = new Set(c), rest = hand.filter((z) => !cs.has(z)), inc1 = comboCards(rest);
+    x[FI.n_cards] = c.length / 4;
+    x[FI.top_rank] = R(top) / 12;
+    x[FI.use_2] = c.filter(TWO).length;
+    x[FI.use_A] = c.filter(ACE).length;
+    x[FI.lowest_of_type] = lowest.has(i) ? 1 : 0;
+    let broke = 0; for (const z of rest) if (inc0.has(z) && !inc1.has(z)) broke++;
+    x[FI.broke] = broke / 3;
+    let jp = 0; for (const z of c) if (junk0.has(z)) jp++;
+    x[FI.junk_played] = jp;
+    let ja = 0; for (const z of rest) if (!inc1.has(z) && !TWO(z)) ja++;
+    x[FI.junk_after] = ja / 5;
+    x[FI.win_now] = rest.length ? 0 : 1;
+    if (lead) {
+      x[FI.lead_single] = t === 'single' ? 1 : 0;
+      x[FI.lead_ncards] = c.length / 4;
+      x[FI.lead_top] = R(top) / 12;
+      x[FI.lead_junk_single] = t === 'single' && junk0.has(c[0]) ? 1 : 0;
+    }
+    x[FI.danger_top] = (danger * R(top)) / 12;
+    x[FI.danger_single] = danger * (t === 'single' ? 1 : 0);
+    if (st.table && TWO(maxOf(st.table)) && t === 'quad') x[FI.chop] = 1;
+    rows.push(x);
+  });
+  if (st.canPass && !lead) {
+    const x = new Float64Array(NF);
+    x[FI.pass] = 1;
+    if (legal.length) {
+      const no2 = legal.filter((c) => !c.some(TWO));
+      x[FI.pass_need2] = no2.length ? 0 : 1;
+      const nobreak = no2.filter((c) => !c.some((z) => inc0.has(z)) || ctype(c) !== 'single');
+      x[FI.pass_needbreak] = no2.length && !nobreak.length ? 1 : 0;
+    }
+    x[FI.pass_table2] = st.table && TWO(maxOf(st.table)) ? 1 : 0;
+    x[FI.pass_danger] = danger;
+    x[FI.pass_owner_low] = st.ownerN != null && st.ownerN <= 3 ? 1 : 0;
+    x[FI.pass_late] = hand.length <= 5 ? 1 : 0;
+    x[FI.pass_np3] = st.np >= 3 ? 1 : 0;
+    rows.push(x);
+  }
+  return rows;
+}
+
+export function probs(rows, w) {
+  const s = rows.map((x) => { let v = 0; for (let k = 0; k < NF; k++) v += x[k] * w[k]; return v; });
+  const m = Math.max(...s), e = s.map((v) => Math.exp(v - m)), z = e.reduce((a, b) => a + b, 0);
+  return e.map((v) => v / z);
+}
+
+export function sample(p, rnd) {
+  let u = rnd(), i = 0;
+  for (; i < p.length - 1; i++) { u -= p[i]; if (u <= 0) return i; }
+  return i;
+}
