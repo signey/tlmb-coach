@@ -61,8 +61,6 @@ export function buildProfiles({ games, decisions, grades, habits, players, me })
     agreeLead: new Rate(), agreeFollow: new Rate(), agreeLate: new Rate(),
     // thời gian nghĩ
     think: new Mean(), thinkLead: new Mean(), thinkFollow: new Mean(),
-    // chia lại
-    keep: new Rate(), keepSilent: new Rate(), keepAll: new Rate(), lockedByOther: new Rate(), keptStrength: new Mean(),
   };
   const sit = {}; // mức mất theo tình huống
   const SIT = {
@@ -161,27 +159,28 @@ export function buildProfiles({ games, decisions, grades, habits, players, me })
     }
     if (d.think != null && d.think < 60000) { M.think.add(p, d.think / 1000); (d.lead ? M.thinkLead : M.thinkFollow).add(p, d.think / 1000); }
   }
-  // Giữ ván: bấm "Không chia", hoặc cố ý để hết giờ khi đang cầm bài tốt nhất bàn (ai cũng thấy ai bấm, nên có người giữ bằng cách im lặng).
-  // Sức bài = tiền kỳ vọng từ bài chia, đã trừ phần lợi do đi trước (trung bình theo cỡ bàn).
-  const dealOf = new Map(grades.filter((g) => g.deal).map((g) => [g.id, g.deal]));
+  // Đánh theo sức bài: chia mọi tay bài thành 3 nhóm đều nhau theo sức bài (tiền kỳ vọng từ bài chia, đã trừ phần lợi do
+  // đi trước), rồi xem mỗi người đánh thế nào trong từng nhóm. Không quan tâm ván được giữ hay chia lại thế nào.
+  const dealOf = new Map(grades.filter((g) => g.deal).map((g) => [g.id, g]));
   const advAcc = {};
-  for (const g of games) { const dv = dealOf.get(g.id); if (!dv || g.instant) continue; const np = g.active.filter(Boolean).length;
-    for (let s = 0; s < 4; s++) if (g.active[s]) { const k = np + (g.opener === s ? 'o' : 'x'); (advAcc[k] ||= []).push(dv[s] * 10); } }
+  for (const g of games) { const gr = dealOf.get(g.id); if (!gr || g.instant) continue; const np = g.active.filter(Boolean).length;
+    for (let s = 0; s < 4; s++) if (g.active[s]) { const k = np + (g.opener === s ? 'o' : 'x'); (advAcc[k] ||= []).push(gr.deal[s] * 10); } }
   const adv = Object.fromEntries(Object.entries(advAcc).map(([k, v]) => [k, mean(v)]));
+  const hands = [];
   for (const g of games) {
-    if (g.instant) continue;
-    const dv = dealOf.get(g.id), np = g.active.filter(Boolean).length;
-    const act = [0, 1, 2, 3].filter((s) => g.active[s] && PL.includes(g.names[s]));
-    const card = dv ? Object.fromEntries(act.map((s) => [s, dv[s] * 10 - adv[np + (g.opener === s ? 'o' : 'x')]])) : null;
-    const best = card ? act.reduce((b, s) => (card[s] > card[b] ? s : b), act[0]) : null;
-    for (const s of act) {
-      const p = g.names[s], pressed = g.voteBy === s, silent = g.voteBy == null && best === s;
-      M.keep.add(p, pressed);
-      if (card) {
-        M.keepSilent.add(p, silent); M.keepAll.add(p, pressed || silent); M.lockedByOther.add(p, g.voteBy != null && g.voteBy !== s);
-        if (pressed || silent) M.keptStrength.add(p, card[s]);
-      }
-    }
+    const gr = dealOf.get(g.id); if (!gr || g.instant) continue;
+    const np = g.active.filter(Boolean).length;
+    for (let s = 0; s < 4; s++) if (g.active[s] && PL.includes(g.names[s])) hands.push({ g, gr, s, p: g.names[s], card: gr.deal[s] * 10 - adv[np + (g.opener === s ? 'o' : 'x')] });
+  }
+  const cs = hands.map((h) => h.card).sort((a, b) => a - b);
+  const cut = [cs[Math.floor(cs.length / 3)], cs[Math.floor((2 * cs.length) / 3)]];
+  const BK = { yeu: 'Bài yếu (1/3 tay bài kém nhất)', tb: 'Bài trung bình', manh: 'Bài mạnh (1/3 tay bài tốt nhất)' };
+  const ST = Object.fromEntries(Object.keys(BK).map((b) => [b, { card: new Mean(), money: new Mean(), resid: new Mean(), loss: new Mean(), agree: new Rate(), sig: new Rate() }]));
+  for (const h of hands) {
+    const b = h.card < cut[0] ? 'yeu' : h.card < cut[1] ? 'tb' : 'manh', B = ST[b];
+    const money = h.g.delta[h.s] / 1000;
+    B.card.add(h.p, h.card); B.money.add(h.p, money); B.resid.add(h.p, money - h.gr.deal[h.s] * 10);
+    for (const m of h.gr.moves) if (m.s === h.s) { B.loss.add(h.p, m.lossCV * 10); B.agree.add(h.p, m.best === m.chosen); B.sig.add(h.p, m.lossCV > 0 && m.loss >= 1 && m.loss > 2 * m.se); }
   }
 
   const out = {};
@@ -207,7 +206,16 @@ export function buildProfiles({ games, decisions, grades, habits, players, me })
     const lp = players[p].lossPer, ci = players[p].ci;
     const better = rank.filter((x) => players[x].lossPer < lp - 0.02).length;
     const ties = rank.filter((x) => x !== p && Math.abs(players[x].lossPer - lp) <= 0.02);
-    out[p] = { rank: better + 1, of: rank.length, ties, score: 100 - lp * 10, scoreCI: [100 - ci[1] * 10, 100 - ci[0] * 10], m: r, sits, vs, pats, typical, nMistakes: ms.length };
+    const strength = Object.fromEntries(Object.entries(ST).map(([b, B]) => {
+      // so với 3 người kia khi cầm bài cùng nhóm: (tiền thật − mức bài) của mình trừ của họ
+      const a = B.resid.v[p], o = PL.filter((x) => x !== p).flatMap((x) => B.resid.v[x]);
+      const ma = mean(a), mo = mean(o);
+      const v = (arr, m) => arr.reduce((t, x) => t + (x - m) ** 2, 0) / Math.max(1, arr.length - 1);
+      const margin = a.length > 1 && o.length > 1 ? 1.645 * Math.sqrt(v(a, ma) / a.length + v(o, mo) / o.length) : null;
+      return [b, { title: BK[b], games: a.length, card: B.card.get(p).mean, money: B.money.get(p).mean, resid: ma, residOther: mo, rel: ma - mo, relMargin: margin,
+        loss: B.loss.get(p), agree: B.agree.get(p), sig: B.sig.get(p) }];
+    }));
+    out[p] = { strength, rank: better + 1, of: rank.length, ties, score: 100 - lp * 10, scoreCI: [100 - ci[1] * 10, 100 - ci[0] * 10], m: r, sits, vs, pats, typical, nMistakes: ms.length };
     out[p].text = describe(p, out[p], players[p], habits);
     out[p].tags = tags(out[p], habits, p);
   }
@@ -260,12 +268,19 @@ function describe(p, P, pl, habits) {
   const tl = habits.tell[p];
   s = `${p} thường nghĩ khoảng ${fmt(m.think.med, 1)} giây mỗi nước (trung vị; 3 người kia ${fmt(m.think.otherMed, 1)} giây), khi mở vòng ${fmt(m.thinkLead.med, 1)} giây, khi theo vòng ${fmt(m.thinkFollow.med, 1)} giây. Khi bỏ lượt trước lá đơn: có bài chặn mà vẫn bỏ thì nghĩ ${fmt(tl.med_had, 1)} giây, không có bài chặn thì ${fmt(tl.med_none, 1)} giây. Chỉ số "đọc được" ${Math.round(tl.auc * 100)}% (50% là không lộ gì): ${tl.lo > 0.75 ? 'rất dễ bị đọc qua thời gian nghĩ' : tl.lo > 0.65 ? 'khá dễ bị đọc' : 'khó đọc'}.`;
   out.push({ h: 'Thời gian nghĩ', t: s });
-  // 7. chia bài
+  // 7. theo sức bài
   {
-    let t = `${p} giữ ván ở ${vs3(m.keepAll)} số ván: tự bấm "Không chia" ${pc(m.keep.p)}, và để hết giờ không bấm gì trong khi đang cầm bài tốt nhất bàn ${vs3(m.keepSilent)}. `;
-    t += `Lúc giữ, bài trung bình đáng ${fmtK(m.keptStrength.mean)} (3 người kia ${fmtK(m.keptStrength.other)})${m.keptStrength.sig > 0 ? ': chỉ giữ khi bài rất mạnh, ngưỡng giữ cao hơn mọi người' : ''}. `;
-    t += `Số ván do người khác chốt: ${vs3(m.lockedByOther)}${m.lockedByOther.sig > 0 ? ', nhiều hơn mọi người; ở những ván này bài mình thường kém vì người chốt đang cầm bài đẹp' : ''}.`;
-    out.push({ h: 'Chia lại', t });
+    const S = P.strength, lines = [];
+    for (const b of ['manh', 'tb', 'yeu']) {
+      const x = S[b]; if (!x || !x.games) continue;
+      const clear = x.relMargin != null && Math.abs(x.rel) > x.relMargin;
+      lines.push(`${x.title.split(' (')[0].toLowerCase()} (${x.games} ván): trung bình ${fmtK(x.money)} mỗi ván; so với 3 người kia khi cầm bài mạnh yếu tương tự thì ${x.rel >= 0 ? 'hơn' : 'kém'} ${fmt(Math.abs(x.rel), 1)}k mỗi ván (±${fmt(x.relMargin, 1)}k${clear ? ', rõ ràng' : ', chưa chắc'}); mất ${fmt(x.loss.mean, 2)}k mỗi quyết định so với máy (3 người kia ${fmt(x.loss.other, 2)}k)${x.loss.sig < 0 ? ', tốt hơn rõ' : x.loss.sig > 0 ? ', kém hơn rõ' : ''}`);
+    }
+    const best = ['manh', 'tb', 'yeu'].filter((b) => S[b] && S[b].loss.mean != null).map((b) => [b, S[b].loss.mean - S[b].loss.other]).sort((a, b) => a[1] - b[1]);
+    let t = `Với ${lines.join('; với ')}.`;
+    if (best.length === 3) t += ` So với 3 người kia, ${p} đánh tương đối tốt nhất khi cầm ${S[best[0][0]].title.split(' (')[0].toLowerCase()} và kém nhất khi cầm ${S[best[2][0]].title.split(' (')[0].toLowerCase()}.`;
+    t += ' Tiền thắng thua từng ván dao động lớn nên phần "hơn/kém 3 người kia" có biên độ rộng; mức mất mỗi quyết định đáng tin hơn.';
+    out.push({ h: 'Theo sức bài trên tay', t });
   }
   // 8. đối đầu
   const vs = Object.entries(P.vs).filter(([, v]) => v.games >= 20).sort((a, b) => b[1].money - a[1].money);
@@ -277,8 +292,6 @@ function describe(p, P, pl, habits) {
     const pat = (P.pats[c] || [])[0];
     fixes.push(`${x.title}: mất thêm khoảng ${Math.round(x.excess)}k trên toàn bộ dữ liệu so với nếu đánh như 3 người kia${pat ? `; lỗi hay gặp nhất là ${patText(pat.k)}` : ''}.`);
   }
-  if (m.keepAll.sig < 0 && m.keptStrength.sig > 0) fixes.push('Ngưỡng giữ ván đang cao hơn mọi người: bài khá hơn trung bình thì đừng bấm "Chia lại" (bấm "Không chia" hay im lặng để hết giờ đều được, kết quả như nhau).');
-  else if (m.keepAll.sig < 0) fixes.push('Giữ ván nhiều hơn khi bài khá hơn trung bình (bấm "Không chia" hoặc im lặng để hết giờ).');
   if (tl.lo > 0.7) fixes.push('Giữ nhịp bấm đều: đang lộ bài qua thời gian nghĩ trước khi bỏ lượt.');
   out.push({ h: 'Nên sửa trước', t: fixes.length ? fixes.map((f, i) => `${i + 1}. ${f}`).join(' ') : 'Không có điểm yếu nổi bật so với 3 người kia.' });
   return out;
@@ -310,9 +323,6 @@ function tags(P, habits, p) {
   if (m.beatBreak.sig > 0) t.push('Sẵn sàng phá bộ'); else if (m.beatBreak.sig < 0) t.push('Giữ bộ');
   if (m.beatWith2.sig > 0) t.push('Dùng 2 thoáng tay');
   if (m.leadSingleDanger.sig > 0) t.push('Liều khi đối thủ sắp về'); else if (m.leadSingleDanger.sig < 0) t.push('Cẩn thận khi đối thủ sắp về');
-  if (m.keepAll.sig > 0) t.push('Hay giữ ván'); else if (m.keepAll.sig < 0) t.push('Ít giữ ván');
-  if (m.keepSilent.sig > 0) t.push('Giữ ván bằng cách im lặng');
-  if (m.keptStrength.sig > 0) t.push('Chỉ giữ ván khi bài rất mạnh');
   const tl = habits.tell[p]; if (tl && tl.lo > 0.75) t.push('Dễ bị đọc qua thời gian nghĩ');
   return t;
 }

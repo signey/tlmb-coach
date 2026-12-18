@@ -198,7 +198,6 @@ function vNguoi() {
       row('Tách bộ ra chặn dù có rác chặn được', m.beatBreak), row('Có tứ quý, đối thủ ra 2: chặt', m.chop)]),
     grp('Lá 2', [row('Chỉ chặn được bằng 2 (đầu, giữa ván): giữ 2', m.hold2), row('Như trên, cuối ván: giữ 2', m.hold2Late), row('Đối thủ ra 2, mình có 2 lớn hơn: đè', m.over2)]),
     grp('So với máy', [row('Đi đúng nước máy chọn', m.agree), row('Kém nước tốt nhất dưới 1k', m.near), row('· khi mở vòng: đúng nước máy', m.agreeLead), row('· khi theo vòng: đúng nước máy', m.agreeFollow), row('· khi còn ≤4 lá: đúng nước máy', m.agreeLate), row('Lỗi rõ (trên mỗi quyết định)', m.sig)]),
-    grp('Chia bài', [row('Giữ ván (bấm hoặc im lặng khi bài tốt nhất bàn)', m.keepAll), row('· tự bấm "Không chia"', m.keep), row('· không bấm, để hết giờ, khi đang cầm bài tốt nhất bàn', m.keepSilent), row('Ván do người khác chốt', m.lockedByOther)]),
   ].join('');
   const sits = Object.entries(P.sits).filter(([, v]) => v.n >= 30).map(([k, v]) => `<tr><td style="white-space:normal">${esc(v.title)}</td><td>${nf(v.n)}</td><td class="${v.sig < 0 ? 'pos' : v.sig > 0 ? 'neg' : ''}">${nf(v.mean, 2)}k</td><td>${nf(v.other, 2)}k</td></tr>`).join('');
   const typ = (P.typical || []).map((t) => `<div class="card"><div class="row"><b>${esc(t.cat ? (P.sits[t.cat] || {}).title || '' : '')}</b><span class="neg">−${nf(t.loss)}k</span></div>
@@ -222,6 +221,9 @@ function vNguoi() {
   <p class="mut" style="margin-top:6px">${esc(lvl ? lvl.t : '')}</p></div>
   ${P.tags.length ? `<h2>Lối đánh</h2><div class="chips">${P.tags.map((t) => `<span class="chip">${esc(t)}</span>`).join('')}</div><p class="mut">Chỉ ghi những điểm khác 3 người kia rõ ràng (kiểm định, không phải do may rủi).</p>` : ''}
   ${text}
+  ${P.strength ? `<h2>Đánh theo sức bài trên tay</h2>
+  <p class="mut">Mọi tay bài được chia thành 3 nhóm đều nhau theo sức bài (tiền kỳ vọng từ bài, đã trừ lợi thế đi trước). "So với 3 người kia" = mỗi ván mình được nhiều hơn hay ít hơn 3 người kia khi họ cầm bài mạnh yếu tương tự (kèm biên độ 90%; xanh/đỏ = rõ ràng). "Mất/quyết định" so với máy.</p>
+  <div class="card tw"><table><thead><tr><th>Sức bài</th><th>Ván</th><th>Tiền TB mỗi ván</th><th>So với 3 người kia</th><th>Mất/quyết định</th><th>3 người kia</th></tr></thead><tbody>${['manh', 'tb', 'yeu'].map((b) => { const z = P.strength[b]; if (!z || !z.games) return ''; const clear = z.relMargin != null && Math.abs(z.rel) > z.relMargin; return `<tr><td>${{ manh: 'Mạnh', tb: 'Trung bình', yeu: 'Yếu' }[b]}</td><td>${nf(z.games)}</td><td class="${cls(z.money)}">${sk(z.money)}</td><td class="${clear ? cls(z.rel) : ''}">${sk(z.rel)}<br><span class="mut" style="font-size:11px">±${nf(z.relMargin, 1)}</span></td><td class="${z.loss.sig < 0 ? 'pos' : z.loss.sig > 0 ? 'neg' : ''}">${nf(z.loss.mean, 2)}k</td><td>${nf(z.loss.other, 2)}k</td></tr>`; }).join('')}</tbody></table></div>` : ''}
   <h2>Chỉ số chi tiết</h2>
   <p class="mut">So với 3 người còn lại. ▲▼ = khác rõ ràng (chênh từ 3 điểm phần trăm và vượt mức dao động ngẫu nhiên). Cột cuối là số lần gặp.</p>
   <div class="card tw"><table><thead><tr><th>Chỉ số</th><th>${esc(WHO)}</th><th>3 người kia</th><th>Lần</th></tr></thead><tbody>${metrics}</tbody></table></div>
