@@ -24,6 +24,10 @@ if (mode === 'old') {
     let b = 0; p.forEach((x, i) => { if (x > p[b]) b = i; });
     return { pick: keyOf(opts[b]), ev: null, pr: Object.fromEntries(opts.map((o, i) => [keyOf(o), p[i]])) };
   };
+} else if (mode === 'deep') {
+  const { deepSearch } = await import('../src/bot/ismcts.mjs');
+  const { rng } = await import('../src/sim/rollout.mjs');
+  evaluate = (d) => { const r = deepSearch(d, [], Wby, rng(7), { iters: +(process.env.DEEP_ITERS || 1500) }); return { pick: r.stats[r.best].key === 'pass' ? 'pass' : r.stats[r.best].mv.cards.slice().sort((a, b) => a - b).join('.'), ev: Object.fromEntries(r.stats.map((x) => [x.mv ? x.mv.cards.slice().sort((a, b) => a - b).join('.') : 'pass', x.ev])) }; };
 } else if (mode === 'planner') {
   const { plannerDecision } = await import('../src/bot/planner.mjs');
   evaluate = (d) => { const mv = plannerDecision(d); return { pick: keyOf(mv), ev: null }; };

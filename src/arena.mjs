@@ -13,11 +13,13 @@ import { applyN, makeStateN, movesAt } from './sim/solver.mjs';
 import { rng, policyPickGuarded, playout, playout2, hybridPick } from './sim/rollout.mjs';
 import { plannerState } from './bot/planner.mjs';
 import { determinize, stateFor } from './grade-core.mjs';
+import { deepSearch } from './bot/ismcts.mjs';
+const DEEP_ITERS = +(process.env.DEEP_ITERS || 800);
 
 const SEARCH_K = +(process.env.SEARCH_K || 24);
 const OPP = process.env.ARENA_OPP || 'hybrid'; // đối thủ: hybrid (thói quen + quy tắc chiến thuật) hoặc imit
 
-function searchPick(s, hist, seen, W, rnd, cont) {
+function deepPick(s, hist, seen, W, rnd) {
   const moves = movesAt(s);
   if (moves.length === 1) return moves[0];
   const p = s.turn, n = s.n, opp = [];
@@ -29,7 +31,23 @@ function searchPick(s, hist, seen, W, rnd, cont) {
     chain: { qc: s.ch.qc, sc: s.ch.sc, list: s.ch.list.map((x) => ({ a: x.a, to: x.to })) }, opens: s.opens,
   };
   const Wby = Object.fromEntries(W.map((w, i) => [i, w]));
-  const dets = determinize(d, hist, Wby, rnd, { M: 64, K: SEARCH_K });
+  const r = deepSearch(d, hist, Wby, rnd, { iters: DEEP_ITERS, K: 64, M: 128 });
+  return r.stats[r.best].mv;
+}
+
+function searchPick(s, hist, seen, W, rnd, cont, K = SEARCH_K) {
+  const moves = movesAt(s);
+  if (moves.length === 1) return moves[0];
+  const p = s.turn, n = s.n, opp = [];
+  for (let k = 1; k < n; k++) { const i = (p + k) % n; opp.push({ s: i, n: s.h[i].length, out: !!((s.passed >> i) & 1) }); }
+  const pub = []; for (let c = 0; c < 52; c++) if (seen[c]) pub.push(c);
+  const d = {
+    k: hist.length, s: p, h: s.h[p], pub, opp, np: n, lead: !s.t, tbl: s.t ? { c: s.t.c.cards, by: s.t.by } : null,
+    seats: [p, ...opp.map((o) => o.s)], played: [p, ...opp.map((o) => o.s)].map((i) => !!((s.played >> i) & 1)),
+    chain: { qc: s.ch.qc, sc: s.ch.sc, list: s.ch.list.map((x) => ({ a: x.a, to: x.to })) }, opens: s.opens,
+  };
+  const Wby = Object.fromEntries(W.map((w, i) => [i, w]));
+  const dets = determinize(d, hist, Wby, rnd, { M: Math.max(64, 2 * K), K });
   const Wseat = d.seats.map((x) => W[x]);
   const val = moves.map(() => 0);
   for (const det of dets) {
@@ -60,6 +78,8 @@ function playGame(hands, hero, mode, W, seed) {
     else if (mode === 'imit') mv = policyPickGuarded(s, W, rnd);
     else if (mode === 'planner') { const c = plannerState(s, seen); mv = c ? RE.classify(c) : null; }
     else if (mode === 'hybrid') mv = hybridPick(s, W, rnd, seen);
+    else if (mode === 'deep') mv = deepPick(s, hist, seen, W, rnd);
+    else if (mode === 'search2x4') mv = searchPick(s, hist, seen, W, rnd, 'planner', SEARCH_K * 4);
     else mv = searchPick(s, hist, seen, W, rnd, mode === 'search1' ? 'imit' : 'planner');
     hist.push({ s: p, k: hist.length, ch: mv ? 0 : -1, why: 'manual', lead: !s.t, tbl: s.t ? { c: s.t.c.cards, by: s.t.by } : null,
       legal: mv ? [mv.cards] : movesAt(s).filter(Boolean).map((m) => m.cards), opp: [{ s: 1 - p, n: s.h[1 - p].length }], np: 2 });
@@ -98,7 +118,7 @@ if (isMainThread) {
       if (!left) {
         const mean = (a) => a.reduce((t, x) => t + x, 0) / a.length;
         const se = (a) => { const m = mean(a); return Math.sqrt(a.reduce((t, x) => t + (x - m) ** 2, 0) / (a.length - 1) / a.length); };
-        const res = { me: ME, deals: N, searchK: SEARCH_K, opp: OPP, vs: {} };
+        const res = { me: ME, deals: N, searchK: SEARCH_K, deepIters: DEEP_ITERS, opp: OPP, vs: {} };
         for (const o of opps) {
           const base = out[o].imit;
           res.vs[o] = Object.fromEntries(modes.map((m) => {
@@ -114,6 +134,14 @@ if (isMainThread) {
           return [m, { games: a.length, mean: +mean(a).toFixed(3), vsImit: diff ? +mean(diff).toFixed(3) : null, se: diff ? +se(diff).toFixed(3) : null }];
         }));
         console.log('Tất cả', JSON.stringify(res.all), `${((Date.now() - t0) / 60000).toFixed(1)} phút`);
+        // so từng cặp cách đánh trên cùng bộ bài (cặp đôi, giảm nhiễu)
+        res.pairs = {};
+        for (let i = 0; i < modes.length; i++) for (let j = i + 1; j < modes.length; j++) {
+          const a = opps.flatMap((o) => out[o][modes[j]]), b = opps.flatMap((o) => out[o][modes[i]]);
+          const diff = a.map((v, k) => v - b[k]);
+          res.pairs[`${modes[j]}-${modes[i]}`] = { mean: +mean(diff).toFixed(3), se: +se(diff).toFixed(3) };
+        }
+        console.log('Từng cặp', JSON.stringify(res.pairs));
         writeFileSync(process.argv[6] || 'out/arena.json', JSON.stringify(res, null, 1));
       }
     });
