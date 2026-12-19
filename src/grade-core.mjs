@@ -7,26 +7,48 @@
 // 3. Nước tốt nhất = tiền kỳ vọng cao nhất. Mất = tốt nhất − nước đã chọn, kèm sai số để biết chắc hay chưa.
 import { RuleEngine as RE } from '../engines/20261216a/engine.mjs';
 import { applyN, legalMoves, makeStateN, evalMovesN, newCtx } from './sim/solver.mjs';
-import { features, probs } from './sim/policy.mjs';
+import { existsSync, readFileSync } from 'node:fs';
+import { features, probs, comboCards } from './sim/policy.mjs';
 import { playout, playout2, rng } from './sim/rollout.mjs';
 import { plannerDecision } from './bot/planner.mjs';
 
-export const GRADE_V = 'g4'; // g4: đoán bài ẩn từ mọi lần bỏ lượt VÀ mọi nước đã đánh, làm mềm tau=0.5 (kiểm bằng độ khớp). g3: thêm lần bỏ lượt không có bài. g2: mọi người đánh tiếp bằng thói quen + quy tắc chiến thuật (không tự kẹt 2, đếm bài, đường về…)
-export const CFG = { M: 128, K: 64, maxCands: 7, playLik: +(process.env.PLAY_LIK ?? 0), tau: +(process.env.TAU ?? 0.5), exactAt: { 2: 12, 3: 10, 4: 9 }, exactBudget: 250000 };
+export const GRADE_V = 'g5'; // g5: đoán bài ẩn rút 512 bộ (trước 128), dùng thêm TỐC ĐỘ bỏ lượt (làm mềm 0,5) và thói quen hai lá liền nhau (đặc trưng eq_hi, eq_hi_boss). Kiểm trên ván test: test/infer-eval.mjs. g4: đoán bài ẩn từ mọi lần bỏ lượt VÀ mọi nước đã đánh, làm mềm tau=0.5 (kiểm bằng độ khớp). g3: thêm lần bỏ lượt không có bài. g2: mọi người đánh tiếp bằng thói quen + quy tắc chiến thuật (không tự kẹt 2, đếm bài, đường về…)
+export const CFG = { M: +(process.env.GRADE_M ?? 512), K: 64, maxCands: 7, playLik: +(process.env.PLAY_LIK ?? 0), tau: +(process.env.TAU ?? 0.5), exactAt: { 2: 12, 3: 10, 4: 9 }, exactBudget: 250000,
+  // tốc độ bỏ lượt: bảng P(nhanh/vừa/lâu | người, giai đoạn, loại bài trên tay) học từ biên bản (src/speed.mjs). SPEED=0 để tắt.
+  speed: null, tauS: +(process.env.TAU_S ?? 0.5) };
+{
+  const f = process.env.SPEED_FILE || new URL('../out/speed.json', import.meta.url).pathname;
+  if ((process.env.SPEED ?? '1') !== '0' && existsSync(f)) CFG.speed = JSON.parse(readFileSync(f));
+}
+const TWO = (c) => c >> 2 === 12;
+export const speedBucket = (t) => (t < 1500 ? 0 : t < 3000 ? 1 : 2);
+export const stageOf = (n) => (n >= 9 ? 0 : n >= 6 ? 1 : 2);
+// loại bài lúc bỏ lượt: 0 không chặn được · 1 chỉ chặn được bằng 2 · 2 phải phá bộ · 3 có lá/bộ rời chặn được
+export function passClass(hand, legal) {
+  if (!legal.length) return 0;
+  const no2 = legal.filter((c) => !c.some(TWO));
+  if (!no2.length) return 1;
+  const inc = comboCards(hand);
+  return no2.some((c) => c.length > 1 || !inc.has(c[0])) ? 3 : 2;
+}
+function speedP(T, name, stage, cls, b) {
+  const t = (T.p[name] || T.p['*'])[stage][cls];
+  return t[b];
+}
 
 const real = (d) => !d.forced && d.why === 'manual';
 const key = (cards) => (cards ? [...cards].sort((a, b) => a - b).join('.') : 'pass');
 
 function shuffleInPlace(a, rnd) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 
-// Xác suất người o bỏ lượt (theo mô hình của o) khi cầm `hand` trước bàn `table`.
-function passProb(hand, e, W) {
+// Xác suất người o bỏ lượt (theo mô hình của o) khi cầm `hand` trước bàn `table`, kèm các nước chặn được.
+function passInfo(hand, e, W) {
   const tc = RE.classify(e.tbl.c);
   const legal = legalMoves(hand, tc).map((c) => c.cards);
-  if (!legal.length) return 1;
-  const st = { hand, legal, canPass: true, lead: false, table: e.tbl.c, oppN: e.opp.map((x) => x.n), ownerN: (e.opp.find((x) => x.s === e.tbl.by) || { n: 13 }).n, np: e.np };
+  if (!legal.length) return { p: 1, legal };
+  const st = { hand, legal, canPass: true, lead: false, table: e.tbl.c, oppN: e.opp.map((x) => x.n), ownerN: (e.opp.find((x) => x.s === e.tbl.by) || { n: 13 }).n, np: e.np, seen: e.pub };
   const p = probs(features(st), W);
-  return p[p.length - 1];
+  return { p: p[p.length - 1], legal };
 }
 
 // Xác suất (theo thói quen của o) người o chọn đúng nước `cards` khi cầm `hand` ở tình huống e.
@@ -37,7 +59,7 @@ function playProb(hand, e, cards, W) {
   const k = key(cards);
   const i = legal.findIndex((c) => key(c) === k);
   if (i < 0) return 1e-6;
-  const st = { hand, legal, canPass: !!e.tbl, lead: !e.tbl, table: e.tbl ? e.tbl.c : null, oppN: e.opp.map((x) => x.n), ownerN: e.tbl ? (e.opp.find((x) => x.s === e.tbl.by) || { n: 13 }).n : null, np: e.np };
+  const st = { hand, legal, canPass: !!e.tbl, lead: !e.tbl, table: e.tbl ? e.tbl.c : null, oppN: e.opp.map((x) => x.n), ownerN: e.tbl ? (e.opp.find((x) => x.s === e.tbl.by) || { n: 13 }).n : null, np: e.np, seen: e.pub };
   return probs(features(st), W)[i];
 }
 
@@ -66,7 +88,13 @@ export function determinize(d, history, Wby, rnd, { M = CFG.M, K = CFG.K } = {})
     for (const o of obs) {
       hands[o.s] = p.slice(at, at + o.n).sort((a, b) => a - b); at += o.n;
       // mô hình thói quen hơi quá tự tin → làm mềm bằng số mũ tau (chọn bằng kiểm tra độ khớp, xem out/calibration.json)
-      for (const { e, after } of o.passes) w *= passProb([...hands[o.s], ...after].sort((a, b) => a - b), e, Wby[o.s]) ** CFG.tau;
+      for (const { e, after } of o.passes) {
+        const hand = [...hands[o.s], ...after].sort((a, b) => a - b);
+        const { p: pp, legal } = passInfo(hand, e, Wby[o.s]);
+        w *= pp ** CFG.tau;
+        // tốc độ bỏ lượt (người khác nhìn thấy): bỏ nhanh thì bộ bài giả định "có bài chặn" bị giảm trọng số
+        if (CFG.speed && e.why === 'manual' && e.think != null) w *= speedP(CFG.speed, e.p, stageOf(hand.length), passClass(hand, legal), speedBucket(e.think)) ** CFG.tauS;
+      }
       for (const { e, cards, after } of o.plays) w *= playProb([...hands[o.s], ...after].sort((a, b) => a - b), e, cards, Wby[o.s]) ** CFG.tau;
     }
     sm.push({ hands, w });
@@ -106,7 +134,7 @@ export function gradeDecision(d, history, Wby, seed) {
   if (cands.length < 2) return null;
   const me = Wby[d.s];
   // chỉ giữ các lựa chọn đáng xét: nước đã chọn + những nước mô hình của chính người đó thấy hợp lý nhất
-  const stP = { hand: d.h, legal: d.legal, canPass: d.canPass && !d.lead, lead: d.lead, table: d.tbl ? d.tbl.c : null, oppN: d.opp.map((o) => o.n), ownerN: d.tbl ? (d.opp.find((o) => o.s === d.tbl.by) || { n: 13 }).n : null, np: d.np };
+  const stP = { hand: d.h, legal: d.legal, canPass: d.canPass && !d.lead, lead: d.lead, table: d.tbl ? d.tbl.c : null, oppN: d.opp.map((o) => o.n), ownerN: d.tbl ? (d.opp.find((o) => o.s === d.tbl.by) || { n: 13 }).n : null, np: d.np, seen: d.pub };
   const pr = probs(features(stP), me);
   const chosenIdx = d.ch >= 0 ? d.ch : cands.length - 1;
   // luôn xét: nước đã chọn, nước của bot chiến thuật, rồi các nước thói quen thấy hợp lý nhất

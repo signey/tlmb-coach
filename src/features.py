@@ -61,6 +61,8 @@ FEATS = [
     'danger_top', 'danger_single', 'chop',
     # bỏ lượt (chỉ khác 0 ở lựa chọn bỏ lượt)
     'pass', 'pass_need2', 'pass_needbreak', 'pass_table2', 'pass_danger', 'pass_owner_low', 'pass_late', 'pass_np3',
+    # hai lá đơn cùng chất "liền nhau" (mọi lá ở giữa đã ra hoặc trên tay mình): chọn lá TO hơn (lá to nhất chất / lá thường)
+    'eq_hi', 'eq_hi_boss',
 ]
 FI = {f: i for i, f in enumerate(FEATS)}
 NF = len(FEATS)
@@ -85,6 +87,16 @@ def decision_rows(d):
     lowest = set()
     for lst in by_type.values():
         lowest.add(min(lst)[1])
+    # lá đơn lẻ (không trong bộ, không phải 2) nào là lá TO trong một cặp liền nhau với một lá đơn lẻ khác cũng đánh được
+    seen = set(d.get('pub') or []) | hs
+    free1 = [c[0] for c in legal if len(c) == 1 and not TWO(c[0]) and c[0] not in inc0]
+    eq_hi = {}
+    for xx in free1:
+        for yy in free1:
+            if yy < xx and S(yy) == S(xx) and all((r * 4 + S(xx)) in seen for r in range(R(yy) + 1, R(xx))):
+                boss = all((r * 4 + S(xx)) in seen for r in range(R(xx) + 1, 12))
+                eq_hi[xx] = 'eq_hi_boss' if boss else 'eq_hi'
+                break
     rows = []
     for i, c in enumerate(legal):
         x = np.zeros(NF)
@@ -111,6 +123,8 @@ def decision_rows(d):
         x[FI['danger_single']] = danger * (1.0 if t == 'single' else 0.0)
         if tbl and TWO(max(tbl['c'])) and t == 'quad':
             x[FI['chop']] = 1.0
+        if len(c) == 1 and c[0] in eq_hi:
+            x[FI[eq_hi[c[0]]]] = 1.0
         rows.append(x)
     if d['canPass'] and not lead:
         x = np.zeros(NF)

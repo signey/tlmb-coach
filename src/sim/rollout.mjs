@@ -10,7 +10,7 @@ export function rng(seed) {
 }
 
 // Trạng thái cho chính sách tại lượt của người s.turn
-export function policyState(s, moves) {
+export function policyState(s, moves, seen = null) {
   const p = s.turn, n = s.n;
   const legal = [], idx = [];
   let canPass = false;
@@ -19,7 +19,7 @@ export function policyState(s, moves) {
   const oppN = [];
   for (let k = 1; k < n; k++) oppN.push(s.h[(p + k) % n].length);
   return {
-    st: { hand: s.h[p], legal, canPass: canPass && !lead, lead, table: s.t ? s.t.c.cards : null, oppN, ownerN: s.t && s.t.by !== p ? s.h[s.t.by].length : null, np: n },
+    st: { hand: s.h[p], legal, canPass: canPass && !lead, lead, table: s.t ? s.t.c.cards : null, oppN, ownerN: s.t && s.t.by !== p ? s.h[s.t.by].length : null, np: n, seen },
     map: canPass && !lead ? [...idx, moves.indexOf(null)] : idx,
   };
 }
@@ -65,10 +65,10 @@ import { plannerState, tactical, viewOf } from '../bot/planner.mjs';
 const TWO2 = (c) => c >> 2 === 12;
 
 // Thói quen + chặn nước tự kẹt 2 (trong 1413 ván không ai đi nước này khi còn lựa chọn khác).
-export function policyPickGuarded(s, W, rnd) {
+export function policyPickGuarded(s, W, rnd, seen = null) {
   const moves = movesAt(s);
   if (moves.length === 1) return moves[0];
-  const { st, map } = policyState(s, moves);
+  const { st, map } = policyState(s, moves, seen);
   if (!st.legal.length) return null;
   const p = probs(features(st), W[s.turn]);
   const hand = s.h[s.turn];
@@ -80,10 +80,10 @@ export function policyPickGuarded(s, W, rnd) {
 // Thói quen + quy tắc chiến thuật rõ ràng (về ngay, đường về chắc, tránh kẹt 2, đối thủ sắp về, chặt 2).
 export function hybridPick(s, W, rnd, seen) {
   const t = tactical(viewOf(s, seen));
-  if (t === undefined) return policyPickGuarded(s, W, rnd);
+  if (t === undefined) return policyPickGuarded(s, W, rnd, seen);
   if (t === null) return null;
   if (Array.isArray(t)) return RE.classify(t);
-  return policyPickGuarded(s, W, rnd); // chỉ cần tránh nước kẹt: thói quen đã có chặn kẹt
+  return policyPickGuarded(s, W, rnd, seen); // chỉ cần tránh nước kẹt: thói quen đã có chặn kẹt
 }
 
 // selfIdx: người đánh bằng bot chiến thuật (-1 = không ai). seen: Uint8Array(52) lá đã ra (bị sửa trong lúc chạy).
@@ -96,7 +96,7 @@ export function playout2(s, W, rnd, { selfIdx = 0, seen, planAll = false, selfMo
       const cards = plannerState(cur, seen);
       mv = cards ? RE.classify(cards) : null;
     } else if (cur.turn === selfIdx || oppMode === 'hybrid') mv = hybridPick(cur, W, rnd, seen);
-    else mv = policyPickGuarded(cur, W, rnd);
+    else mv = policyPickGuarded(cur, W, rnd, seen);
     if (mv) for (const c of mv.cards) seen[c] = 1;
     const r = applyN(cur, mv);
     if (r.gain) for (let i = 0; i < cur.n; i++) money[i] += r.gain[i];

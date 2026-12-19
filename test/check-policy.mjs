@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { features } from '../src/sim/policy.mjs';
 export function stateOf(d) {
   return { hand: d.h, legal: d.legal, canPass: d.canPass, lead: d.lead, table: d.tbl ? d.tbl.c : null,
-    oppN: d.opp.map((o) => o.n), ownerN: d.tbl ? (d.opp.find((o) => o.s === d.tbl.by) || { n: 13 }).n : null, np: d.np };
+    oppN: d.opp.map((o) => o.n), ownerN: d.tbl ? (d.opp.find((o) => o.s === d.tbl.by) || { n: 13 }).n : null, np: d.np, seen: d.pub };
 }
 const P = JSON.parse(readFileSync('out/policy-parity.json'));
 let bad = 0;

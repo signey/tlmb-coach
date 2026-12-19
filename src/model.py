@@ -18,6 +18,10 @@ from features import FEATS, NF, decision_rows, load_decisions, real  # noqa: E40
 
 PLAYERS = ['Tùng', 'Việt', 'VA', 'Duy']
 PI = {p: i for i, p in enumerate(PLAYERS)}
+import os  # noqa: E402
+# FEAT_DROP=eq_hi,eq_hi_boss: bỏ đặc trưng (đặt cột = 0) để so mô hình cũ/mới. MODEL_OUT: nơi ghi kết quả.
+DROP = [FEATS.index(f) for f in os.environ.get('FEAT_DROP', '').split(',') if f]
+OUT = os.environ.get('MODEL_OUT', 'out/model.json')
 
 
 def build(ds):
@@ -25,6 +29,8 @@ def build(ds):
     X, grp, ch, who, idx = [], [], [], [], []
     for j, d in enumerate(ds):
         rows, c = decision_rows(d)
+        if DROP:
+            rows[:, DROP] = 0.0
         X.append(rows)
         grp.extend([j] * len(rows))
         ch.append(len(grp) - len(rows) + c)
@@ -136,6 +142,7 @@ def main():
     th = fit(BT, lam)
     th_g = fit(BT, 1e6)  # chỉ mô hình chung (mọi người như nhau)
     llp, t1p = evaluate(B['test'], th)
+    w_tv, D_tv = unpack(th)
     llg, t1g = evaluate(B['test'], th_g)
     uni, rule = baseline(part['test'])
     who = B['test']['who']
@@ -160,6 +167,10 @@ def main():
     thA = fit(BA, lam)
     w, Dp = unpack(thA)
     res['weights'] = {'feats': FEATS, 'shared': w.tolist(), 'personal': {p: (w + Dp[i]).tolist() for p, i in PI.items()}}
+    # trọng số học trên train+val (không thấy ván test) — để kiểm tra việc đoán bài trên ván test cho công bằng
+    res['weights_tv'] = {'personal': {p: (w_tv + D_tv[i]).tolist() for p, i in PI.items()}}
+    res['split_test'] = [g for g in games if split[g] == 'test']
+    res['ll_test'] = float(llp.mean())
     # độ bất định của trọng số riêng: bootstrap theo ván (20 lần)
     rng = np.random.default_rng(7)
     by_game = {}
@@ -174,8 +185,8 @@ def main():
         boots.append(wb + Db)
     boots = np.array(boots)  # [20, 4, NF]
     res['weights']['personal_ci'] = {p: [np.percentile(boots[:, i, :], 5, axis=0).tolist(), np.percentile(boots[:, i, :], 95, axis=0).tolist()] for p, i in PI.items()}
-    json.dump(res, open('out/model.json', 'w'), ensure_ascii=False, indent=1)
-    print(json.dumps({k: res[k] for k in ('lambda', 'overall')}, ensure_ascii=False, indent=1))
+    json.dump(res, open(OUT, 'w'), ensure_ascii=False, indent=1)
+    print(json.dumps({k: res[k] for k in ('lambda', 'll_test')}, ensure_ascii=False), 'top1', round(res['overall']['personal']['top1'], 4))
     for p in PLAYERS:
         b = res['by_player'][p]
         print(p, b['n'], {k: round(b[k]['top1'], 3) for k in ('random', 'rule', 'shared', 'personal')}, round(b['personal_vs_shared_ll']['mean'], 4), [round(x, 4) for x in b['personal_vs_shared_ll']['ci']])

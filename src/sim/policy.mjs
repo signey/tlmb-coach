@@ -5,7 +5,8 @@ const R = (c) => c >> 2, S = (c) => c & 3, RED = (c) => (c & 3) >= 2, TWO = (c) 
 export const FEATS = ['single', 'pair', 'triple', 'straight', 'quad',
   'n_cards', 'top_rank', 'use_2', 'use_A', 'lowest_of_type', 'broke', 'junk_played', 'junk_after', 'win_now',
   'lead_single', 'lead_ncards', 'lead_top', 'lead_junk_single', 'danger_top', 'danger_single', 'chop',
-  'pass', 'pass_need2', 'pass_needbreak', 'pass_table2', 'pass_danger', 'pass_owner_low', 'pass_late', 'pass_np3'];
+  'pass', 'pass_need2', 'pass_needbreak', 'pass_table2', 'pass_danger', 'pass_owner_low', 'pass_late', 'pass_np3',
+  'eq_hi', 'eq_hi_boss'];
 const FI = Object.fromEntries(FEATS.map((f, i) => [f, i]));
 export const NF = FEATS.length;
 
@@ -51,6 +52,20 @@ export function features(st) {
     if (!cur || top < cur[0] || (top === cur[0] && i < cur[1])) byType.set(k, [top, i]);
   });
   const lowest = new Set([...byType.values()].map((x) => x[1]));
+  // hai lá đơn lẻ cùng chất "liền nhau" (mọi lá ở giữa đã ra hoặc trên tay mình): lá TO hơn được đánh dấu.
+  // st.seen: lá đã ra (mảng, Set hoặc Uint8Array). Không có thì coi như không biết (đặc trưng = 0).
+  const eqHi = new Map();
+  if (st.seen) {
+    const sn = st.seen instanceof Uint8Array ? (c) => st.seen[c] === 1 || hs.has(c) : (() => { const S0 = st.seen instanceof Set ? st.seen : new Set(st.seen); return (c) => S0.has(c) || hs.has(c); })();
+    const free1 = []; for (const c of legal) if (c.length === 1 && !TWO(c[0]) && !inc0.has(c[0])) free1.push(c[0]);
+    for (const xx of free1) for (const yy of free1) {
+      if (yy >= xx || S(yy) !== S(xx) || eqHi.has(xx)) continue;
+      let ok = true; for (let r = R(yy) + 1; r < R(xx); r++) if (!sn(r * 4 + S(xx))) { ok = false; break; }
+      if (!ok) continue;
+      let boss = true; for (let r = R(xx) + 1; r < 12; r++) if (!sn(r * 4 + S(xx))) { boss = false; break; }
+      eqHi.set(xx, boss ? 'eq_hi_boss' : 'eq_hi');
+    }
+  }
   const rows = [];
   legal.forEach((c, i) => {
     const x = new Float64Array(NF), t = ctype(c), top = maxOf(c);
@@ -77,6 +92,7 @@ export function features(st) {
     x[FI.danger_top] = (danger * R(top)) / 12;
     x[FI.danger_single] = danger * (t === 'single' ? 1 : 0);
     if (st.table && TWO(maxOf(st.table)) && t === 'quad') x[FI.chop] = 1;
+    if (c.length === 1 && eqHi.has(c[0])) x[FI[eqHi.get(c[0])]] = 1;
     rows.push(x);
   });
   if (st.canPass && !lead) {

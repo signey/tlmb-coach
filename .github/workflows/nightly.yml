@@ -75,6 +75,9 @@ jobs:
           python3 src/model.py
           python3 src/habits.py
 
+      - name: Bảng tốc độ bỏ lượt (nhanh / vừa / lâu theo bài trên tay)
+        run: SPEED=0 node src/speed.mjs out/speed.json
+
       - name: Kiểm tra độ khớp của việc đoán bài ẩn
         run: node test/calibration.mjs
 

@@ -74,8 +74,8 @@ function playGame(hands, hero, mode, W, seed) {
   while (s) {
     const p = s.turn;
     let mv;
-    if (p !== hero) mv = OPP === 'hybrid' ? hybridPick(s, W, rnd, seen) : policyPickGuarded(s, W, rnd);
-    else if (mode === 'imit') mv = policyPickGuarded(s, W, rnd);
+    if (p !== hero) mv = OPP === 'hybrid' ? hybridPick(s, W, rnd, seen) : policyPickGuarded(s, W, rnd, seen);
+    else if (mode === 'imit') mv = policyPickGuarded(s, W, rnd, seen);
     else if (mode === 'planner') { const c = plannerState(s, seen); mv = c ? RE.classify(c) : null; }
     else if (mode === 'hybrid') mv = hybridPick(s, W, rnd, seen);
     else if (mode === 'deep') mv = deepPick(s, hist, seen, W, rnd);
