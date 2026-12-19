@@ -96,6 +96,9 @@ jobs:
       - name: Rà tự động các nước máy khuyên
         run: node src/audit.mjs
 
+      - name: Đọc bài qua hành vi (bỏ lượt, tốc độ, nhảy cóc, cuối ván…)
+        run: node src/tells.mjs
+
       - name: Khôi phục kết quả đấu thử
         uses: actions/cache/restore@v4
         with:

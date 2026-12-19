@@ -65,6 +65,7 @@ details summary { cursor: pointer; color: var(--mut); }
     <nav id="tabs">
       <button data-t="tong" class="on">Tổng quan</button>
       <button data-t="nguoi">Từng người</button>
+      <button data-t="doc">Đọc bài</button>
       <button data-t="doi">Đối phó</button>
       <button data-t="van">Từng ván</button>
       <button data-t="bai">Bài tập</button>
@@ -140,7 +141,7 @@ document.getElementById('view').addEventListener('click', (e) => {
 
 function render() {
   const v = document.getElementById('view');
-  v.innerHTML = { tong: vTong, nguoi: vNguoi, doi: vDoi, van: vVan, bai: vBai, cach: vCach }[TAB]();
+  v.innerHTML = { tong: vTong, nguoi: vNguoi, doc: vDoc, doi: vDoi, van: vVan, bai: vBai, cach: vCach }[TAB]();
 }
 
 // ===== Tổng quan =====
@@ -243,6 +244,31 @@ function vDoi() {
       return `<h2>${esc(p)}</h2><div class="card">${t.length ? t.map((x) => `<p>${esc(x.text)}<br><span class="mut">Gợi ý: ${esc(x.hint)}</span></p>`).join('') : '<p class="mut">Chưa thấy thói quen nào khác bàn rõ ràng.</p>'}</div>`;
     }).join('') +
     `<h2>Chính ${esc(RES.meta.me)} bị đọc thế nào</h2><div class="card">${(RES.tips[RES.meta.me] || []).map((x) => `<p>${esc(x.text)}</p>`).join('') || '<p class="mut">Không có điểm lộ rõ.</p>'}</div>`;
+}
+
+// ===== Đọc bài =====
+function vDoc() {
+  const T = RES.tells;
+  if (!T) return '<p class="mut">Chưa có dữ liệu đọc bài.</p>';
+  const pcf = (v) => (v == null ? '—' : Math.round(v * 100) + '%');
+  const cell = (c) => {
+    if (!c) return '<td class="mut">—</td>';
+    if (c.count == null) return `<td>${pcf(c.real)}<br><span class="mut" style="font-size:11px">${nf(c.n)} lần</span></td>`;
+    const sig = Math.abs(c.z || 0) >= 3, d = c.real - c.count;
+    return `<td><span class="${sig ? (d < 0 ? 'neg' : 'pos') : ''}">${pcf(c.real)}</span><br><span class="mut" style="font-size:11px">đếm ${pcf(c.count)} · ${nf(c.n)}</span></td>`;
+  };
+  const head = `<tr><th></th><th>Cả bàn</th>${PL.map((p) => `<th>${esc(p)}</th>`).join('')}</tr>`;
+  const sp = T.speed.map((x) => `<tr><td>${esc(x.who === 'Tất cả' ? 'Cả bàn' : x.who)}</td><td>${pcf(x.fast)}</td><td>${pcf(x.slow)}</td><td><b>${x.gap == null ? '—' : Math.round(x.gap * 100) + ' điểm'}</b></td></tr>`).join('');
+  const per = PL.map((p) => {
+    const L = (T.per[p] || []).slice(0, 6);
+    return `<h3 style="margin-top:10px">${esc(p)}</h3>` + (L.length ? L.map((x) => `<p>${esc(x.sec)} · ${esc(x.label)}: <b>${pcf(x.real)}</b> <span class="mut">(đếm bài ${pcf(x.count)}, ba người kia ${pcf(x.others)}, ${nf(x.n)} lần)</span></p>`).join('') : '<p class="mut">Không khác ba người kia rõ rệt.</p>');
+  }).join('');
+  return `<div class="card"><p>Mỗi hành động trên bàn (bỏ lượt nhanh hay chậm, chặn sát hay nhảy cóc, mở vòng bằng gì…) để lộ ra một phần bài trên tay. Em so hai con số cho từng hành động:</p>
+    <p><b>Thực tế</b>: điều đó đúng bao nhiêu % số lần, lấy từ bài thật trong biên bản ${nf(RES.meta.games)} ván.<br><b>Đếm bài</b>: người đi sau, nếu chỉ đếm lá đã ra và bài trên tay mình, sẽ đoán bao nhiêu %.</p>
+    <p class="mut">Chênh nhau càng nhiều thì hành động đó càng lộ bài. Số tô màu là chênh rõ (không phải may rủi). Dòng nhỏ: đếm bài · số lần gặp.</p></div>` +
+    `<h2>Ai lộ bài qua tốc độ bỏ lượt</h2><div class="card"><p class="mut">% số lần bỏ lượt mà thực ra chặn được, theo thời gian nghĩ. Chênh giữa "nhanh" và "lâu" càng lớn thì càng dễ đọc.</p><div class="tw"><table><tr><th></th><th>Nhanh &lt;1,5 giây</th><th>Lâu &gt;3 giây</th><th>Chênh</th></tr>${sp}</table></div></div>` +
+    T.sections.map((s) => `<h2>${esc(s.h)}</h2><div class="card"><p>${esc(s.take)}</p>${s.note ? `<p class="mut">${esc(s.note)}</p>` : ''}<div class="tw"><table>${head}${s.rows.map((r) => `<tr><td style="white-space:normal;min-width:120px">${esc(r.label)}</td>${r.cells.map(cell).join('')}</tr>`).join('')}</table></div></div>`).join('') +
+    `<h2>Từng người khác ba người kia ở đâu</h2><div class="card">${per}</div>`;
 }
 
 // ===== Từng ván =====
