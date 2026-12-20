@@ -51,6 +51,10 @@ button:disabled { opacity: .4; }
 details summary { cursor: pointer; font-weight: 600; }
 label { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 6px 0; font-size: 14px; }
 select { font: inherit; background: var(--chip); color: var(--fg); border: 1px solid var(--line); border-radius: 8px; padding: 5px 6px; }
+.mist { border-top: 1px solid var(--line); padding: 8px 0; font-size: 13px; }
+.mist .row { justify-content: flex-start; margin: 3px 0; }
+.bar { height: 6px; background: var(--chip); border-radius: 3px; overflow: hidden; margin: 6px 0; }
+.bar > div { height: 100%; background: var(--acc); width: 0; }
 .res td, .res th { padding: 4px 6px; text-align: left; font-size: 13px; vertical-align: top; }
 .res { border-collapse: collapse; width: 100%; }
 .res tr { border-bottom: 1px solid var(--line); }
@@ -74,6 +78,15 @@ select { font: inherit; background: var(--chip); color: var(--fg); border: 1px s
   <div class="panel hintbox hidden" id="hint"></div>
   <div class="panel hidden" id="result"></div>
   <div class="panel"><div class="log" id="log"></div></div>
+  <div class="panel" id="hist">
+    <b>Ván đã chơi</b> <span class="mut" id="histN"></span>
+    <div class="btns" style="margin-top:8px;margin-bottom:0">
+      <button id="bAna">Phân tích</button>
+      <button id="bExport">Xuất file</button>
+      <button id="bClear">Xoá</button>
+    </div>
+    <div id="ana" style="margin-top:8px"></div>
+  </div>
   <details class="panel" id="setup">
     <summary>Cài đặt bàn</summary>
     <label>Số người <select id="np"><option value="4">4</option><option value="3">3</option><option value="2">2</option></select></label>
@@ -171,7 +184,7 @@ function newGame() {
   let opener, must = null;
   if (S.prevWinner == null || S.prevWinner >= n) { must = Math.min(...hands.flat()); opener = hands.findIndex((h) => h.includes(must)); }
   else opener = S.prevWinner;
-  G = { s: makeStateN(hands, { turn: opener, played: 0 }), hands0: hands.map((h) => h.slice()), hist: [], seen: new Uint8Array(52), must, sel: new Set(), last: Array(n).fill(''), money: Array(n).fill(0), log: [], over: false, busy: false, hintCards: null };
+  G = { s: makeStateN(hands, { turn: opener, played: 0 }), hands0: hands.map((h) => h.slice()), opener, must0: must, moves: [], turnStart: null, usedHint: false, hist: [], seen: new Uint8Array(52), must, sel: new Set(), last: Array(n).fill(''), money: Array(n).fill(0), log: [], over: false, busy: false, hintCards: null };
   G.log.unshift(`Ván ${S.games + 1}: ${S.names[opener]} đi trước${must != null ? ' (phải có ' + lab(must) + ')' : ''}`);
   $('result').classList.add('hidden'); $('hint').classList.add('hidden');
   render(); step();
@@ -185,6 +198,9 @@ function legalNow() {
 }
 function apply(mv) {
   const s = G.s, p = s.turn;
+  const think = S.kinds[p] === 'me' && G.turnStart != null ? Math.round(performance.now() - G.turnStart) : null;
+  G.moves.push({ p, cards: mv ? mv.cards.slice() : null, ...(think != null ? { think } : {}), ...(S.kinds[p] === 'me' && G.usedHint ? { hint: 1 } : {}) });
+  G.turnStart = null; G.usedHint = false;
   G.hist.push({ ...histEntry(s, mv, G.hist.length, G.seen, G.must), p: S.names[p] });
   if (mv) for (const c of mv.cards) G.seen[c] = 1;
   const r = applyN(s, mv);
@@ -206,20 +222,24 @@ function apply(mv) {
 function endGame(win, sBefore, mv) {
   G.over = true;
   S.money = S.money.map((m, i) => m + G.money[i]); S.games++; S.prevWinner = win; store.set('session', S);
+  const rec = { v: 1, t: Date.now(), names: S.names, kinds: S.kinds, K: CONF.K, hands0: G.hands0, opener: G.opener, must: G.must0, moves: G.moves, money: G.money, win };
+  const games = store.get('games', []); games.push(rec); store.set('games', games.slice(-300));
+  G.rec = rec;
   const left = sBefore.h.map((h, i) => (i === sBefore.turn && mv ? h.filter((c) => !mv.cards.includes(c)) : h));
   G.s = { ...sBefore, h: left, t: null }; // để ô đối thủ hiện đúng số lá còn lại
   $('result').innerHTML = `<b>${win != null ? esc(S.names[win]) + ' về nhất' : 'Hết ván'}</b>
     <table class="res">${S.names.map((nm, i) => `<tr><td>${esc(nm)}</td><td class="${G.money[i] > 0 ? 'pos' : G.money[i] < 0 ? 'neg' : ''}">${kfmt(G.money[i])}</td><td><div class="row" style="justify-content:flex-start">${left[i].map((c) => cardHtml(c, 'sm')).join('') || '<span class="mut">hết bài</span>'}</div></td></tr>`).join('')}</table>
-    <button class="main" id="bNext" style="width:100%;margin-top:8px">Ván tiếp</button>`;
+    <div class="btns" style="grid-template-columns:1fr 1fr;margin:8px 0 0"><button id="bAnaOne">Phân tích ván này</button><button class="main" id="bNext">Ván tiếp</button></div>`;
   $('result').classList.remove('hidden');
   $('bNext').onclick = newGame;
+  $('bAnaOne').onclick = () => { $('hist').scrollIntoView({ behavior: 'smooth' }); analyze([store.get('games', []).length - 1]); };
   G.log.unshift(`Hết ván ${S.games}: ${S.names.map((nm, i) => nm + ' ' + kfmt(G.money[i])).join(' · ')}`);
   render();
 }
 async function step() {
   if (G.over) return;
   const s = G.s, p = s.turn;
-  if (S.kinds[p] === 'me') { render(); return; }
+  if (S.kinds[p] === 'me') { if (G.turnStart == null) G.turnStart = performance.now(); render(); return; }
   G.busy = true; render();
   const t0 = performance.now(), gid = G;
   try {
@@ -245,6 +265,7 @@ $('bPlay').onclick = () => { const mv = selectedMove(); if (!mv || G.busy || G.o
 $('bPass').onclick = () => { if (G.busy || G.over || G.s.turn !== 0 || !legalNow().includes(null)) return; G.sel.clear(); G.hintCards = null; $('hint').classList.add('hidden'); apply(null); render(); step(); };
 $('bHint').onclick = async () => {
   if (G.busy || G.over || G.s.turn !== 0) return;
+  G.usedHint = true;
   $('hint').classList.remove('hidden'); $('hint').innerHTML = '<span class="mut">Bot mạnh đang tính cho anh…</span>';
   const gid = G, k = G.hist.length;
   try {
@@ -291,7 +312,80 @@ function render() {
   }
   $('note').innerHTML = note;
   $('log').innerHTML = G.log.slice(0, 40).map((x) => `<div>${esc(x)}</div>`).join('');
+  histInfo();
 }
+
+// ---------- phân tích các ván đã chơi (chạy ngay trên máy) ----------
+const ANA_K = 96;
+const weightsFor = (kinds) => { const B = RES.bots; return kinds.map((k) => (k === 'me' ? B.personal['Tùng'] : k === 'strong' ? B.shared : B.personal[k])); };
+const cardsRow = (cs) => (cs ? `<span class="row">${cs.map((c) => cardHtml(c, 'sm')).join('')}</span>` : '<b>Bỏ lượt</b>');
+function histInfo() { const n = store.get('games', []).length; $('histN').textContent = n ? `· ${n} ván đã lưu trên máy này` : '· chưa có ván nào được lưu'; }
+let anaBusy = false;
+async function analyze(idxs) {
+  if (anaBusy) return; anaBusy = true;
+  const games = store.get('games', []);
+  if (!idxs) idxs = games.map((_, i) => i);
+  idxs = idxs.filter((i) => i >= 0 && i < games.length);
+  if (!idxs.length) { $('ana').innerHTML = '<p class="mut">Chưa có ván nào được lưu. Từ giờ mỗi ván đánh xong sẽ tự lưu lại.</p>'; anaBusy = false; return; }
+  const box = $('ana');
+  try {
+    for (let j = 0; j < idxs.length; j++) {
+      const g = games[idxs[j]];
+      box.innerHTML = `<p class="mut">Bot mạnh đang chấm từng nước của anh… ván ${j + 1}/${idxs.length}</p><div class="bar"><div style="width:${Math.round((j / idxs.length) * 100)}%"></div></div>`;
+      if (!(g.ana && g.ana.K === ANA_K)) {
+        const r = await ask({ type: 'analyze', rec: g, W: weightsFor(g.kinds), K: ANA_K });
+        g.ana = { K: ANA_K, rows: r.rows };
+        store.set('games', games);
+      }
+    }
+  } catch (e) { box.innerHTML = '<p class="neg">Lỗi khi phân tích: ' + esc(e.message) + '</p>'; anaBusy = false; return; }
+  anaBusy = false;
+  renderAnalysis(idxs.map((i) => ({ g: games[i], no: i + 1 })));
+}
+function renderAnalysis(list) {
+  const all = list.flatMap(({ g, no }) => g.ana.rows.map((r) => ({ ...r, no, names: g.names })));
+  const money = list.reduce((t, { g }) => t + g.money[0], 0);
+  const loss = all.reduce((t, r) => t + Math.max(0, r.loss), 0);
+  const big = all.filter((r) => r.loss >= 1);
+  const wins = list.filter(({ g }) => g.win === 0).length;
+  // nhóm lỗi
+  const cat = (r) => {
+    const two = (cs) => cs && cs.some((c) => c >> 2 === 12);
+    if (!r.mine && r.best) return 'Bỏ lượt khi nên chặn';
+    if (r.mine && !r.best) return 'Chặn khi nên bỏ lượt';
+    if (two(r.mine) && !two(r.best)) return 'Đánh 2 khi chưa cần';
+    if (!two(r.mine) && two(r.best)) return 'Giữ 2 khi nên đánh';
+    return r.table ? 'Chặn sai bộ / sai lá' : 'Mở vòng sai bộ / sai lá';
+  };
+  const cats = {};
+  for (const r of big) { const k = cat(r); (cats[k] ||= { n: 0, loss: 0 }); cats[k].n++; cats[k].loss += r.loss; }
+  const catRows = Object.entries(cats).sort((a, b) => b[1].loss - a[1].loss).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${v.n}</td><td>${kfmt(-v.loss)}</td></tr>`).join('');
+  const gameRows = list.map(({ g, no }) => { const L = g.ana.rows.reduce((t, r) => t + Math.max(0, r.loss), 0), B = g.ana.rows.filter((r) => r.loss >= 1).length; return `<tr><td>Ván ${no}</td><td class="${g.money[0] > 0 ? 'pos' : g.money[0] < 0 ? 'neg' : ''}">${kfmt(g.money[0])}</td><td>${kfmt(-L)}</td><td>${B}</td><td>${g.win === 0 ? 'về nhất' : esc(g.names[g.win] ?? '—') + ' về'}</td></tr>`; }).join('');
+  const top = big.slice().sort((a, b) => b.loss - a.loss).slice(0, 12).map((r) => `<div class="mist">
+      <b>Ván ${r.no} · nước ${r.i + 1}</b> <span class="neg">kém ${Math.round(r.loss * 10)}k</span>${r.hint ? ' <span class="mut">(có xem gợi ý)</span>' : ''}${r.think != null ? ` <span class="mut">· nghĩ ${(r.think / 1000).toFixed(1).replace('.', ',')} giây</span>` : ''}
+      <div class="mut">${r.table ? 'Trên bàn: ' : 'Anh mở vòng'}${r.table ? '' : ''} ${r.table ? cardsRow(r.table) + ' của ' + esc(r.names[r.tableBy]) : ''} · số lá: ${r.opp.map((n, i) => esc(r.names[i]) + ' ' + n).join(', ')}</div>
+      <div>Bài anh: ${cardsRow(r.hand)}</div>
+      <div>Anh đánh: ${cardsRow(r.mine)} <span class="mut">${kfmt(r.evMine)}</span></div>
+      <div>Bot đánh: ${cardsRow(r.best)} <span class="mut">${kfmt(r.evBest)}</span></div>
+    </div>`).join('');
+  $('ana').innerHTML = `<p><b>${list.length} ván · ${all.length} nước được chấm</b> (chỉ tính nước có từ 2 lựa chọn)</p>
+    <p>Tiền thật: <b class="${money > 0 ? 'pos' : money < 0 ? 'neg' : ''}">${kfmt(money)}</b> · về nhất ${wins}/${list.length} ván<br>
+    Mất do cách đánh so với bot mạnh: <b>${kfmt(-loss)}</b> (trung bình ${kfmt(-loss / list.length)} mỗi ván, ${Math.round((loss / Math.max(1, all.length)) * 100) / 10}k mỗi nước)<br>
+    Nước kém từ 10k trở lên: <b>${big.length}</b></p>
+    <p class="mut" style="font-size:12px">"Kém" = tiền kỳ vọng của nước anh chọn thấp hơn nước tốt nhất bao nhiêu, bot thử mọi nước trên cùng ${ANA_K} bộ bài giả định rồi đánh tiếp tới hết ván. Chênh dưới 10k coi như ngang nhau (sai số mô phỏng).</p>
+    ${catRows ? `<b>Loại lỗi</b><table class="res"><tr><th>Loại</th><th>Số lần</th><th>Mất</th></tr>${catRows}</table>` : ''}
+    <b style="display:block;margin-top:8px">Từng ván</b><table class="res"><tr><th></th><th>Tiền</th><th>Mất</th><th>Lỗi</th><th></th></tr>${gameRows}</table>
+    ${top ? `<b style="display:block;margin-top:8px">Các nước kém nhất</b>${top}` : '<p>Không có nước nào kém từ 10k trở lên.</p>'}`;
+}
+$('bAna').onclick = () => analyze();
+$('bExport').onclick = () => {
+  const games = store.get('games', []);
+  if (!games.length) { $('ana').innerHTML = '<p class="mut">Chưa có ván nào để xuất.</p>'; return; }
+  const blob = new Blob([JSON.stringify({ v: 1, exported: new Date().toISOString(), games })], { type: 'application/json' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `tlmb-van-voi-bot-${new Date().toISOString().slice(0, 10)}.json`; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+};
+$('bClear').onclick = () => { if (confirm('Xoá toàn bộ ván đã lưu trên máy này?')) { store.set('games', []); $('ana').innerHTML = ''; histInfo(); } };
 
 unlock();
 </script>
