@@ -40,7 +40,8 @@ export async function decisionsOf(room, rec) {
       legal, canPass, ch,
       forced: legal.length + (canPass ? 1 : 0) <= 1,
       think: prevT == null ? null : m.t - prevT,
-      why: m.k === 'x' ? m.why || 'manual' : m.auto ? 'auto' : 'manual',
+      // b: nước máy đánh hộ (game từ bản 20261220a) → 'bot': không tính là quyết định của người, không dùng để học thói quen
+      why: m.b ? 'bot' : m.k === 'x' ? m.why || 'manual' : m.auto ? 'auto' : 'manual',
       hidden: Object.fromEntries(opp.map((o) => [o.s, sorted(g.hands[o.s])])),
       // để mô phỏng tính tiền đúng: ai đã đánh lá nào (cóng), chuỗi chặt trong vòng, số lần nhường mở vòng
       played: [s, ...opp.map((o) => o.s)].map((i) => !!g.playedAny[i]),
