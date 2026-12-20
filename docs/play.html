@@ -207,6 +207,7 @@ function endGame(win, sBefore, mv) {
   G.over = true;
   S.money = S.money.map((m, i) => m + G.money[i]); S.games++; S.prevWinner = win; store.set('session', S);
   const left = sBefore.h.map((h, i) => (i === sBefore.turn && mv ? h.filter((c) => !mv.cards.includes(c)) : h));
+  G.s = { ...sBefore, h: left, t: null }; // để ô đối thủ hiện đúng số lá còn lại
   $('result').innerHTML = `<b>${win != null ? esc(S.names[win]) + ' về nhất' : 'Hết ván'}</b>
     <table class="res">${S.names.map((nm, i) => `<tr><td>${esc(nm)}</td><td class="${G.money[i] > 0 ? 'pos' : G.money[i] < 0 ? 'neg' : ''}">${kfmt(G.money[i])}</td><td><div class="row" style="justify-content:flex-start">${left[i].map((c) => cardHtml(c, 'sm')).join('') || '<span class="mut">hết bài</span>'}</div></td></tr>`).join('')}</table>
     <button class="main" id="bNext" style="width:100%;margin-top:8px">Ván tiếp</button>`;
