@@ -61,6 +61,7 @@ details summary { cursor: pointer; color: var(--mut); }
 <div id="app" class="hidden">
   <header>
     <h1>Tiến Lên · Dạy đánh</h1>
+    <p style="margin:2px 0 6px"><a id="playLink" href="play.html">▶ Đánh thử với bot</a></p>
     <div class="sub" id="sub"></div>
     <nav id="tabs">
       <button data-t="tong" class="on">Tổng quan</button>
@@ -110,6 +111,7 @@ async function unlock() {
     RES = JSON.parse(txt);
   } catch (e) { return msg('Không mở được dữ liệu: ' + e.message); }
   WHO = RES.meta.me;
+  document.getElementById('playLink').href = 'play.html' + location.hash;
   document.getElementById('lock').classList.add('hidden');
   document.getElementById('app').classList.remove('hidden');
   const m = RES.meta;
