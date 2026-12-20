@@ -370,7 +370,7 @@ function renderAnalysis(list) {
     </div>`).join('');
   $('ana').innerHTML = `<p><b>${list.length} ván · ${all.length} nước được chấm</b> (chỉ tính nước có từ 2 lựa chọn)</p>
     <p>Tiền thật: <b class="${money > 0 ? 'pos' : money < 0 ? 'neg' : ''}">${kfmt(money)}</b> · về nhất ${wins}/${list.length} ván<br>
-    Mất do cách đánh so với bot mạnh: <b>${kfmt(-loss)}</b> (trung bình ${kfmt(-loss / list.length)} mỗi ván, ${Math.round((loss / Math.max(1, all.length)) * 100) / 10}k mỗi nước)<br>
+    Mất do cách đánh so với bot mạnh: <b>${kfmt(-loss)}</b> (trung bình ${kfmt(-loss / list.length)} mỗi ván, ${((loss / Math.max(1, all.length)) * 10).toFixed(1).replace('.', ',')}k mỗi nước)<br>
     Nước kém từ 10k trở lên: <b>${big.length}</b></p>
     <p class="mut" style="font-size:12px">"Kém" = tiền kỳ vọng của nước anh chọn thấp hơn nước tốt nhất bao nhiêu, bot thử mọi nước trên cùng ${ANA_K} bộ bài giả định rồi đánh tiếp tới hết ván. Chênh dưới 10k coi như ngang nhau (sai số mô phỏng).</p>
     ${catRows ? `<b>Loại lỗi</b><table class="res"><tr><th>Loại</th><th>Số lần</th><th>Mất</th></tr>${catRows}</table>` : ''}
