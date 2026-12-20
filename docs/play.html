@@ -35,8 +35,10 @@ a { color: var(--acc); }
 .card.sm { width: 34px; height: 46px; font-size: 14px; } .card.sm .s { font-size: 13px; }
 .hand { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; margin: 14px 0 8px; }
 .hand .card { width: auto; height: 62px; transition: transform .08s; }
-.hand .card.sel { transform: translateY(-10px); box-shadow: 0 0 0 3px var(--acc); }
 .hand .card.hint { box-shadow: 0 0 0 3px var(--ok); }
+.hand .card.sel { transform: translateY(-10px); box-shadow: 0 0 0 3px var(--acc); }
+.hintbox .pick { cursor: pointer; border-radius: 8px; padding: 2px 4px; }
+.hintbox .pick:active { background: var(--chip); }
 .btns { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; margin-bottom: 8px; }
 button { font: inherit; border-radius: 10px; border: 1px solid var(--line); background: var(--chip); color: var(--fg); padding: 11px 8px; font-weight: 600; }
 button.main { background: var(--acc); border-color: var(--acc); }
@@ -249,7 +251,10 @@ $('bHint').onclick = async () => {
     if (gid !== G || G.hist.length !== k) return;
     G.hintCards = r.cards;
     const best = r.stats && r.stats[0] && r.stats[0].ev;
-    $('hint').innerHTML = '<b>Bot mạnh sẽ đánh:</b>' + (r.stats || []).map((x, i) => `<div>${i === 0 ? '★' : '&nbsp;&nbsp;'} ${x.cards ? `<span class="row" style="justify-content:flex-start">${x.cards.map((c) => cardHtml(c, 'sm')).join('')}</span>` : '<b>Bỏ lượt</b>'} <span class="mut">${x.ev == null ? '' : 'kỳ vọng ' + kfmt(x.ev) + (i ? ' (kém ' + Math.round((best - x.ev) * 10) + 'k)' : '')}</span></div>`).join('');
+    $('hint').innerHTML = '<b>Bot mạnh sẽ đánh:</b> <span class="mut" style="font-size:12px">(chạm một dòng để chọn bài đó)</span>' + (r.stats || []).map((x, i) => `<div class="pick" data-cards="${x.cards ? x.cards.join(',') : ''}">${i === 0 ? '★' : '&nbsp;&nbsp;'} ${x.cards ? `<span class="row" style="justify-content:flex-start">${x.cards.map((c) => cardHtml(c, 'sm')).join('')}</span>` : '<b>Bỏ lượt</b>'} <span class="mut">${x.ev == null ? '' : 'kỳ vọng ' + kfmt(x.ev) + (i ? ' (kém ' + Math.round((best - x.ev) * 10) + 'k)' : '')}</span></div>`).join('');
+    document.querySelectorAll('#hint .pick').forEach((el) => {
+      el.onclick = () => { if (G.over || G.s.turn !== 0) return; G.sel = new Set(el.dataset.cards ? el.dataset.cards.split(',').map(Number) : []); render(); };
+    });
     render();
   } catch (e) { $('hint').textContent = 'Lỗi: ' + e.message; }
 };
