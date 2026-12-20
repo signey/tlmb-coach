@@ -152,6 +152,8 @@ const results = {
   meta: { built: new Date().toISOString(), me: ME, games: games.length, graded: grades.length, moves: grades.reduce((t, g) => t + g.moves.length, 0),
     first: games[0].t0, last: games[games.length - 1].t0, cfg: grades[0] ? grades[0].stamp : null },
   players, table, tips, habits, arena, tactics, audit, calibration, profiles, tells,
+  // trọng số thói quen cho trang đánh thử (bot "Như X" và cách bot mạnh đoán bài từng người)
+  bots: { feats: model.weights.feats, shared: model.weights.shared, personal: model.weights.personal },
   accuracy: Object.fromEntries([...PL, 'Cả bàn'].map((p) => { const b = p === 'Cả bàn' ? model.overall : by(p); return [p, { n: b.n, random: b.random.top1, rule: b.rule.top1, shared: b.shared.top1, personal: b.personal.top1, gain: b.personal_vs_shared_ll }]; })),
   games: gameRows, puzzles: puzzles.slice(0, 80),
 };

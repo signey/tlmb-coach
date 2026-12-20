@@ -13,7 +13,7 @@ import { plan, runOut, beatProb, beatProbOneCard, RISKY } from './analyze.mjs';
 
 const R = (c) => c >> 2, TWO = (c) => c >> 2 === 12;
 // Ngưỡng có thể chỉnh (đã thử trên đấu trường, xem README)
-export const CFG = { twoMinOpp: 4, twoHand: 6, twoTop: 10, brkMinOpp: 3, brkHand: 5, leadMulti: 99, cheapMax: 12, ...(process.env.PLANNER_CFG ? JSON.parse(process.env.PLANNER_CFG) : {}) };
+export const CFG = { twoMinOpp: 4, twoHand: 6, twoTop: 10, brkMinOpp: 3, brkHand: 5, leadMulti: 99, cheapMax: 12, ...(globalThis.process?.env?.PLANNER_CFG ? JSON.parse(globalThis.process.env.PLANNER_CFG) : {}) };
 const without = (hand, cards) => { const s = new Set(cards); return hand.filter((c) => !s.has(c)); };
 const onlyTwos = (h) => h.length > 0 && h.every(TWO);
 const key = (cards) => [...cards].sort((a, b) => a - b).join('.');

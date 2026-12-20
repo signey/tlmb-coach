@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Tiến Lên · Đánh thử với bot</title>
+<style>
+:root { --bg:#14110f; --panel:#1f1a17; --line:#3a312b; --fg:#f2ece6; --mut:#a89c90; --acc:#c8506a; --ok:#5fb37c; --bad:#e0685c; --warn:#e0b45c; --red:#ff6b6b; --chip:#2b2420; --felt:#173326; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.45 -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
+.hidden { display: none !important; }
+.wrap { max-width: 560px; margin: 0 auto; padding: 10px 10px calc(16px + env(safe-area-inset-bottom)); }
+header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+header h1 { font-size: 17px; margin: 0; }
+a { color: var(--acc); }
+.mut { color: var(--mut); }
+.money { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+.chip { background: var(--chip); border: 1px solid var(--line); border-radius: 999px; padding: 2px 9px; font-size: 13px; white-space: nowrap; }
+.pos { color: var(--ok); } .neg { color: var(--bad); }
+.opps { display: grid; gap: 6px; margin-bottom: 8px; }
+.opp { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 6px 8px; min-width: 0; }
+.opp.turn { border-color: var(--warn); box-shadow: 0 0 0 1px var(--warn) inset; }
+.opp .nm { font-weight: 600; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.opp .cnt { font-size: 22px; font-weight: 700; line-height: 1.1; }
+.opp .cnt.low { color: var(--red); }
+.opp .st { font-size: 12px; color: var(--mut); min-height: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.table { background: var(--felt); border-radius: 14px; min-height: 112px; padding: 10px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; margin-bottom: 8px; }
+.table .who { font-size: 13px; color: #cfe3d6; }
+.row { display: flex; gap: 4px; flex-wrap: wrap; justify-content: center; }
+.card { width: 44px; height: 60px; border-radius: 7px; background: #fbf8f3; color: #1b1b1b; display: flex; flex-direction: column; align-items: center; justify-content: center; font-weight: 700; font-size: 17px; line-height: 1; border: 1px solid #d9d2c7; user-select: none; }
+.card .s { font-size: 17px; margin-top: 2px; }
+.card.red { color: #c62828; }
+.card.sm { width: 34px; height: 46px; font-size: 14px; } .card.sm .s { font-size: 13px; }
+.hand { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; margin: 14px 0 8px; }
+.hand .card { width: auto; height: 62px; transition: transform .08s; }
+.hand .card.sel { transform: translateY(-10px); box-shadow: 0 0 0 3px var(--acc); }
+.hand .card.hint { box-shadow: 0 0 0 3px var(--ok); }
+.btns { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; margin-bottom: 8px; }
+button { font: inherit; border-radius: 10px; border: 1px solid var(--line); background: var(--chip); color: var(--fg); padding: 11px 8px; font-weight: 600; }
+button.main { background: var(--acc); border-color: var(--acc); }
+button:disabled { opacity: .4; }
+.note { font-size: 13px; min-height: 19px; margin-bottom: 6px; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px; margin-bottom: 8px; }
+.hintbox div { font-size: 13px; display: flex; align-items: center; gap: 6px; margin: 3px 0; }
+.log { font-size: 13px; color: var(--mut); max-height: 150px; overflow: auto; }
+.log div { padding: 1px 0; border-bottom: 1px solid #2a231f; }
+details summary { cursor: pointer; font-weight: 600; }
+label { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 6px 0; font-size: 14px; }
+select { font: inherit; background: var(--chip); color: var(--fg); border: 1px solid var(--line); border-radius: 8px; padding: 5px 6px; }
+.res td, .res th { padding: 4px 6px; text-align: left; font-size: 13px; vertical-align: top; }
+.res { border-collapse: collapse; width: 100%; }
+.res tr { border-bottom: 1px solid var(--line); }
+#lock { padding: 40px 16px; text-align: center; }
+</style>
+</head>
+<body>
+<div id="lock"><p id="lockmsg">Đang mở…</p></div>
+<div id="app" class="wrap hidden">
+  <header><h1>Đánh thử với bot</h1><a id="back" href="index.html">← Phân tích</a></header>
+  <div class="money" id="money"></div>
+  <div class="opps" id="opps"></div>
+  <div class="table" id="table"></div>
+  <div class="note" id="note"></div>
+  <div class="hand" id="hand"></div>
+  <div class="btns">
+    <button id="bPass">Bỏ lượt</button>
+    <button id="bHint">Gợi ý</button>
+    <button id="bPlay" class="main">Đánh</button>
+  </div>
+  <div class="panel hintbox hidden" id="hint"></div>
+  <div class="panel hidden" id="result"></div>
+  <div class="panel"><div class="log" id="log"></div></div>
+  <details class="panel" id="setup">
+    <summary>Cài đặt bàn</summary>
+    <label>Số người <select id="np"><option value="4">4</option><option value="3">3</option><option value="2">2</option></select></label>
+    <div id="seats"></div>
+    <label>Độ mạnh của bot mạnh <select id="lvl"><option value="48">Mạnh (nhanh)</option><option value="128">Rất mạnh (nghĩ lâu hơn)</option></select></label>
+    <p class="mut" style="font-size:13px">Bot mạnh: đoán bài anh và các máy khác từ mọi nước đã đánh / bỏ, thử từng nước trên nhiều bộ bài giả định rồi chọn nước được nhiều tiền nhất. Bot "Như Việt / VA / Duy": đánh theo thói quen học từ biên bản của người đó (có thêm quy tắc không tự kẹt 2, chặn người sắp về). Luật nhà như game thật; không có chia lại; bộ bài có tứ quý 2 được chia lại ngay.</p>
+    <button id="bReset" style="width:100%">Áp dụng và bắt đầu phiên mới</button>
+  </details>
+</div>
+<script type="module">
+import { RuleEngine as RE, makeDeck, RANKS, SUITS } from './play/engines/20261216a/engine.mjs';
+import { applyN, makeStateN, movesAt } from './play/src/sim/solver.mjs';
+import { histEntry } from './play/src/bot/strong.mjs';
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const lab = (c) => RANKS[c >> 2] + SUITS[c & 3];
+const red = (c) => (c & 3) >= 2;
+const cardHtml = (c, cls = '') => `<div class="card ${red(c) ? 'red' : ''} ${cls}"><span>${RANKS[c >> 2]}</span><span class="s">${SUITS[c & 3]}</span></div>`;
+const kfmt = (cay) => (cay > 0 ? '+' : '') + Math.round(cay * 10) + 'k';
+const store = { get(k, d) { try { const v = localStorage.getItem('tlmb-play-' + k); return v ? JSON.parse(v) : d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('tlmb-play-' + k, JSON.stringify(v)); } catch {} } };
+
+// ---------- mở dữ liệu (trọng số thói quen nằm trong file kết quả đã mã hoá) ----------
+let RES;
+async function unlock() {
+  const k = new URLSearchParams(location.hash.slice(1)).get('k');
+  const msg = (t) => { $('lockmsg').textContent = t; };
+  if (!k) return msg('Trang này chỉ mở được bằng link có mã.');
+  $('back').href = 'index.html#k=' + encodeURIComponent(k);
+  try {
+    const r = await fetch('data/results.json?' + Date.now(), { cache: 'no-store' });
+    const box = await r.json();
+    const b = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+    const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(k), 'PBKDF2', false, ['deriveKey']);
+    const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: b(box.salt), iterations: box.iter }, base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+    let pt;
+    try { pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b(box.iv) }, key, b(box.ct)); } catch { return msg('Sai mã trong link.'); }
+    RES = JSON.parse(await new Response(new Blob([pt]).stream().pipeThrough(new DecompressionStream('gzip'))).text());
+  } catch (e) { return msg('Không mở được dữ liệu: ' + e.message); }
+  if (!RES.bots) return msg('Chưa có dữ liệu cho bot. Chờ lần chạy tự động tiếp theo.');
+  $('lock').classList.add('hidden'); $('app').classList.remove('hidden');
+  initSetup(); newSession(false);
+}
+
+// ---------- luồng nghĩ của bot ----------
+const worker = new Worker(new URL('./play/worker.mjs', import.meta.url), { type: 'module' });
+let reqId = 0; const pending = new Map();
+worker.onmessage = (ev) => { const p = pending.get(ev.data.id); if (p) { pending.delete(ev.data.id); ev.data.error ? p.rej(new Error(ev.data.error)) : p.res(ev.data); } };
+const ask = (payload) => new Promise((res, rej) => { const id = ++reqId; pending.set(id, { res, rej }); worker.postMessage({ id, ...payload }); });
+
+// ---------- cài đặt ----------
+const KINDS = [['strong', 'Bot mạnh'], ['Việt', 'Như Việt'], ['VA', 'Như VA'], ['Duy', 'Như Duy'], ['Tùng', 'Như Tùng']];
+let CONF = store.get('conf', { np: 4, seats: ['strong', 'strong', 'strong'], K: 48 });
+function initSetup() {
+  $('np').value = CONF.np; $('lvl').value = CONF.K;
+  const draw = () => {
+    const n = +$('np').value;
+    $('seats').innerHTML = Array.from({ length: n - 1 }, (_, i) => `<label>Ghế ${i + 1} (sau anh ${i === 0 ? 'ngay' : i + ' lượt'}) <select data-i="${i}">${KINDS.map(([v, t]) => `<option value="${v}" ${(CONF.seats[i] || 'strong') === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>`).join('');
+  };
+  draw(); $('np').onchange = draw;
+  $('bReset').onclick = () => {
+    const n = +$('np').value;
+    CONF = { np: n, seats: Array.from({ length: n - 1 }, (_, i) => document.querySelector(`#seats select[data-i="${i}"]`).value), K: +$('lvl').value };
+    store.set('conf', CONF); $('setup').open = false; newSession(true);
+  };
+}
+
+// ---------- phiên & ván ----------
+let G; // trạng thái ván
+let S = store.get('session', null); // { names, kinds, money[], games, prevWinner }
+function seatNames() {
+  let m = 0; const L = 'ABC';
+  return ['Anh', ...CONF.seats.map((k) => (k === 'strong' ? 'Máy ' + L[m++] : 'Như ' + k))];
+}
+function newSession(reset) {
+  const names = seatNames(), kinds = ['me', ...CONF.seats];
+  if (reset || !S || S.names.join() !== names.join() || S.kinds.join() !== kinds.join()) S = { names, kinds, money: names.map(() => 0), games: 0, prevWinner: null };
+  store.set('session', S);
+  newGame();
+}
+function weightsBySeat() {
+  const B = RES.bots;
+  return S.kinds.map((k) => (k === 'me' ? B.personal['Tùng'] : k === 'strong' ? B.shared : B.personal[k]));
+}
+function deal() {
+  for (;;) {
+    const d = makeDeck(), r = new Uint32Array(52); crypto.getRandomValues(r);
+    for (let i = d.length - 1; i > 0; i--) { const j = r[i] % (i + 1); [d[i], d[j]] = [d[j], d[i]]; }
+    const h = Array.from({ length: S.names.length }, (_, k) => d.slice(k * 13, k * 13 + 13).sort((a, b) => a - b));
+    if (!h.some((x) => x.filter((c) => c >> 2 === 12).length === 4)) return h;
+  }
+}
+function newGame() {
+  const hands = deal(), n = hands.length;
+  let opener, must = null;
+  if (S.prevWinner == null || S.prevWinner >= n) { must = Math.min(...hands.flat()); opener = hands.findIndex((h) => h.includes(must)); }
+  else opener = S.prevWinner;
+  G = { s: makeStateN(hands, { turn: opener, played: 0 }), hands0: hands.map((h) => h.slice()), hist: [], seen: new Uint8Array(52), must, sel: new Set(), last: Array(n).fill(''), money: Array(n).fill(0), log: [], over: false, busy: false, hintCards: null };
+  G.log.unshift(`Ván ${S.games + 1}: ${S.names[opener]} đi trước${must != null ? ' (phải có ' + lab(must) + ')' : ''}`);
+  $('result').classList.add('hidden'); $('hint').classList.add('hidden');
+  render(); step();
+}
+
+// ---------- đi một nước ----------
+function legalNow() {
+  let ms = movesAt(G.s);
+  if (G.must != null) ms = ms.filter((m) => m && m.cards.includes(G.must));
+  return ms;
+}
+function apply(mv) {
+  const s = G.s, p = s.turn;
+  G.hist.push({ ...histEntry(s, mv, G.hist.length, G.seen, G.must), p: S.names[p] });
+  if (mv) for (const c of mv.cards) G.seen[c] = 1;
+  const r = applyN(s, mv);
+  const txt = mv ? mv.cards.map(lab).join(' ') : (s.t ? 'bỏ lượt' : 'nhường');
+  G.last[p] = mv ? 'đánh ' + txt : txt;
+  G.log.unshift(`${S.names[p]}: ${txt}`);
+  if (r.gain) { r.gain.forEach((v, i) => (G.money[i] += v)); const who = r.gain.map((v, i) => [v, i]).filter(([v]) => v).map(([v, i]) => `${S.names[i]} ${kfmt(v)}`).join(', '); G.log.unshift('Chặt: ' + who); }
+  if (mv) G.must = null;
+  if (!r.s2) {
+    r.end.forEach((v, i) => (G.money[i] += v));
+    const win = s.h[p].length === (mv ? mv.cards.length : -1) ? p : null;
+    endGame(win, s, mv);
+    return;
+  }
+  // vòng mới: xoá trạng thái "bỏ lượt"
+  if (!r.s2.t && s.t) G.last = G.last.map(() => '');
+  G.s = r.s2;
+}
+function endGame(win, sBefore, mv) {
+  G.over = true;
+  S.money = S.money.map((m, i) => m + G.money[i]); S.games++; S.prevWinner = win; store.set('session', S);
+  const left = sBefore.h.map((h, i) => (i === sBefore.turn && mv ? h.filter((c) => !mv.cards.includes(c)) : h));
+  $('result').innerHTML = `<b>${win != null ? esc(S.names[win]) + ' về nhất' : 'Hết ván'}</b>
+    <table class="res">${S.names.map((nm, i) => `<tr><td>${esc(nm)}</td><td class="${G.money[i] > 0 ? 'pos' : G.money[i] < 0 ? 'neg' : ''}">${kfmt(G.money[i])}</td><td><div class="row" style="justify-content:flex-start">${left[i].map((c) => cardHtml(c, 'sm')).join('') || '<span class="mut">hết bài</span>'}</div></td></tr>`).join('')}</table>
+    <button class="main" id="bNext" style="width:100%;margin-top:8px">Ván tiếp</button>`;
+  $('result').classList.remove('hidden');
+  $('bNext').onclick = newGame;
+  G.log.unshift(`Hết ván ${S.games}: ${S.names.map((nm, i) => nm + ' ' + kfmt(G.money[i])).join(' · ')}`);
+  render();
+}
+async function step() {
+  if (G.over) return;
+  const s = G.s, p = s.turn;
+  if (S.kinds[p] === 'me') { render(); return; }
+  G.busy = true; render();
+  const t0 = performance.now(), gid = G;
+  try {
+    const kind = S.kinds[p] === 'strong' ? 'strong' : 'imit';
+    const r = await ask({ s, hist: G.hist, seen: Array.from(G.seen), W: weightsBySeat(), kind, K: CONF.K, must: G.must, seed: (Math.random() * 2 ** 31) | 0 });
+    if (gid !== G) return; // đã sang ván khác
+    const wait = 650 - (performance.now() - t0); if (wait > 0) await new Promise((ok) => setTimeout(ok, wait));
+    const mv = r.cards ? legalNow().find((m) => m && same(m.cards, r.cards)) : null;
+    G.busy = false;
+    apply(mv ?? null);
+  } catch (e) { G.busy = false; $('note').textContent = 'Lỗi bot: ' + e.message; return; }
+  render(); if (!G.over) step();
+}
+const same = (a, b) => a.length === b.length && a.every((c) => b.includes(c));
+
+// ---------- người chơi ----------
+function selectedMove() {
+  const sel = [...G.sel];
+  if (!sel.length) return undefined;
+  return legalNow().find((m) => m && same(m.cards, sel));
+}
+$('bPlay').onclick = () => { const mv = selectedMove(); if (!mv || G.busy || G.over || G.s.turn !== 0) return; G.sel.clear(); G.hintCards = null; $('hint').classList.add('hidden'); apply(mv); render(); step(); };
+$('bPass').onclick = () => { if (G.busy || G.over || G.s.turn !== 0 || !legalNow().includes(null)) return; G.sel.clear(); G.hintCards = null; $('hint').classList.add('hidden'); apply(null); render(); step(); };
+$('bHint').onclick = async () => {
+  if (G.busy || G.over || G.s.turn !== 0) return;
+  $('hint').classList.remove('hidden'); $('hint').innerHTML = '<span class="mut">Bot mạnh đang tính cho anh…</span>';
+  const gid = G, k = G.hist.length;
+  try {
+    const r = await ask({ s: G.s, hist: G.hist, seen: Array.from(G.seen), W: weightsBySeat(), kind: 'hint', K: Math.max(64, CONF.K), must: G.must, seed: 12345 + k });
+    if (gid !== G || G.hist.length !== k) return;
+    G.hintCards = r.cards;
+    const best = r.stats && r.stats[0] && r.stats[0].ev;
+    $('hint').innerHTML = '<b>Bot mạnh sẽ đánh:</b>' + (r.stats || []).map((x, i) => `<div>${i === 0 ? '★' : '&nbsp;&nbsp;'} ${x.cards ? `<span class="row" style="justify-content:flex-start">${x.cards.map((c) => cardHtml(c, 'sm')).join('')}</span>` : '<b>Bỏ lượt</b>'} <span class="mut">${x.ev == null ? '' : 'kỳ vọng ' + kfmt(x.ev) + (i ? ' (kém ' + Math.round((best - x.ev) * 10) + 'k)' : '')}</span></div>`).join('');
+    render();
+  } catch (e) { $('hint').textContent = 'Lỗi: ' + e.message; }
+};
+
+// ---------- vẽ ----------
+function render() {
+  if (!G) return;
+  const s = G.s, n = S.names.length, myTurn = !G.over && s.turn === 0;
+  $('money').innerHTML = `<span class="chip">Phiên: ${S.games} ván</span>` + S.names.map((nm, i) => `<span class="chip">${esc(nm)} <b class="${S.money[i] > 0 ? 'pos' : S.money[i] < 0 ? 'neg' : ''}">${kfmt(S.money[i])}</b></span>`).join('');
+  $('opps').style.gridTemplateColumns = `repeat(${n - 1}, 1fr)`;
+  $('opps').innerHTML = Array.from({ length: n - 1 }, (_, k) => k + 1).map((i) => {
+    const cnt = s.h[i].length, passed = !!((s.passed >> i) & 1);
+    const st = !G.over && s.turn === i ? (G.busy ? 'đang nghĩ…' : 'tới lượt') : passed ? 'bỏ lượt' : G.last[i];
+    return `<div class="opp ${!G.over && s.turn === i ? 'turn' : ''}"><div class="nm">${esc(S.names[i])}</div><div class="cnt ${cnt <= 2 ? 'low' : ''}">${cnt}<span class="mut" style="font-size:12px;font-weight:400"> lá</span></div><div class="st">${esc(st || '')}</div></div>`;
+  }).join('');
+  $('table').innerHTML = s.t
+    ? `<div class="row">${s.t.c.cards.map((c) => cardHtml(c)).join('')}</div><div class="who">của ${esc(S.names[s.t.by])}</div>`
+    : `<div class="who">${G.over ? 'Hết ván' : 'Vòng mới · ' + esc(S.names[s.turn]) + ' mở'}</div>`;
+  const hand = G.over ? [] : s.h[0];
+  $('hand').innerHTML = hand.map((c) => cardHtml(c, (G.sel.has(c) ? 'sel ' : '') + (G.hintCards && G.hintCards.includes(c) ? 'hint' : '')).replace('<div class="card', `<div data-c="${c}" class="card`)).join('');
+  document.querySelectorAll('#hand .card').forEach((el) => {
+    el.onclick = () => { const c = +el.dataset.c; G.sel.has(c) ? G.sel.delete(c) : G.sel.add(c); render(); };
+  });
+  const mv = myTurn ? selectedMove() : undefined, canPass = myTurn && legalNow().includes(null);
+  $('bPlay').disabled = !mv; $('bPass').disabled = !canPass; $('bHint').disabled = !myTurn;
+  $('bPass').textContent = s.t ? 'Bỏ lượt' : 'Nhường';
+  let note = '';
+  if (myTurn) {
+    if (G.sel.size && !mv) note = '<span class="neg">Bộ này không đánh được</span>';
+    else if (G.must != null) note = `Anh đi trước, nước đầu phải có ${lab(G.must)}`;
+    else note = s.t ? 'Tới lượt anh: chặn hoặc bỏ lượt' : 'Tới lượt anh mở vòng';
+    if (!legalNow().some(Boolean)) note = 'Anh không có bài chặn được';
+  }
+  $('note').innerHTML = note;
+  $('log').innerHTML = G.log.slice(0, 40).map((x) => `<div>${esc(x)}</div>`).join('');
+}
+
+unlock();
+</script>
+</body>
+</html>

@@ -7,18 +7,20 @@
 // 3. Nước tốt nhất = tiền kỳ vọng cao nhất. Mất = tốt nhất − nước đã chọn, kèm sai số để biết chắc hay chưa.
 import { RuleEngine as RE } from '../engines/20261216a/engine.mjs';
 import { applyN, legalMoves, makeStateN, evalMovesN, newCtx } from './sim/solver.mjs';
-import { existsSync, readFileSync } from 'node:fs';
 import { features, probs, comboCards } from './sim/policy.mjs';
 import { playout, playout2, rng } from './sim/rollout.mjs';
 import { plannerDecision } from './bot/planner.mjs';
 
 export const GRADE_V = 'g5'; // g5: đoán bài ẩn rút 512 bộ (trước 128), dùng thêm TỐC ĐỘ bỏ lượt (làm mềm 0,5) và thói quen hai lá liền nhau (đặc trưng eq_hi, eq_hi_boss). Kiểm trên ván test: test/infer-eval.mjs. g4: đoán bài ẩn từ mọi lần bỏ lượt VÀ mọi nước đã đánh, làm mềm tau=0.5 (kiểm bằng độ khớp). g3: thêm lần bỏ lượt không có bài. g2: mọi người đánh tiếp bằng thói quen + quy tắc chiến thuật (không tự kẹt 2, đếm bài, đường về…)
-export const CFG = { M: +(process.env.GRADE_M ?? 512), K: 64, maxCands: 7, playLik: +(process.env.PLAY_LIK ?? 0), tau: +(process.env.TAU ?? 0.5), exactAt: { 2: 12, 3: 10, 4: 9 }, exactBudget: 250000,
+// chạy được cả trong trình duyệt (trang đánh thử): không có process / node:fs thì bỏ qua
+const ENV = globalThis.process?.env ?? {};
+export const CFG = { M: +(ENV.GRADE_M ?? 512), K: 64, maxCands: 7, playLik: +(ENV.PLAY_LIK ?? 0), tau: +(ENV.TAU ?? 0.5), exactAt: { 2: 12, 3: 10, 4: 9 }, exactBudget: 250000,
   // tốc độ bỏ lượt: bảng P(nhanh/vừa/lâu | người, giai đoạn, loại bài trên tay) học từ biên bản (src/speed.mjs). SPEED=0 để tắt.
-  speed: null, tauS: +(process.env.TAU_S ?? 0.5) };
-{
-  const f = process.env.SPEED_FILE || new URL('../out/speed.json', import.meta.url).pathname;
-  if ((process.env.SPEED ?? '1') !== '0' && existsSync(f)) CFG.speed = JSON.parse(readFileSync(f));
+  speed: null, tauS: +(ENV.TAU_S ?? 0.5) };
+if (globalThis.process?.versions?.node && (ENV.SPEED ?? '1') !== '0') {
+  const { existsSync, readFileSync } = await import('node:fs');
+  const f = ENV.SPEED_FILE || new URL('../out/speed.json', import.meta.url).pathname;
+  if (existsSync(f)) CFG.speed = JSON.parse(readFileSync(f));
 }
 const TWO = (c) => c >> 2 === 12;
 export const speedBucket = (t) => (t < 1500 ? 0 : t < 3000 ? 1 : 2);
