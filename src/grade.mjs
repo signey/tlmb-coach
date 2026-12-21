@@ -14,6 +14,8 @@ if (isMainThread) {
   const games = rd('out/games.jsonl.gz');
   const stamp = `${GRADE_V}:${CFG.K}:${M.lambda}`;
   const old = existsSync('out/grades.jsonl.gz') ? new Map(rd('out/grades.jsonl.gz').filter((g) => g.stamp === stamp).map((g) => [g.id, g])) : new Map();
+  // ván có máy đánh hộ: kết quả chấm cũ (trước khi tách) ghi tên người thật cho ghế đó → chấm lại
+  for (const g of games) { const o = old.get(g.id); if (o && g.assist && (!o.names || o.names.join() !== g.names.join())) old.delete(g.id); }
   const todo = games.filter((g) => !old.has(g.id));
   console.log(`Ván: ${games.length} · đã chấm: ${old.size} · cần chấm: ${todo.length} · luồng: ${nw}`);
   const D = rd('out/decisions.jsonl.gz');
@@ -28,7 +30,7 @@ if (isMainThread) {
     const wk = new Worker(new URL(import.meta.url), { workerData: { weights: M.weights } });
     const feed = () => { const job = queue.shift(); if (job) wk.postMessage(job); else wk.terminate(); };
     wk.on('message', (r) => {
-      r.stamp = stamp; done.push(r); left--;
+      r.stamp = stamp; r.names = r.names || null; done.push(r); left--;
       if (left % 50 === 0) { save(); console.log(`còn ${left} ván · ${((Date.now() - t0) / 60000).toFixed(1)} phút`); }
       if (!left) { save(); console.log(`Xong sau ${((Date.now() - t0) / 60000).toFixed(1)} phút`); }
       feed();
@@ -40,6 +42,6 @@ if (isMainThread) {
   const { weights } = workerData;
   parentPort.on('message', ({ g, d }) => {
     const Wby = Object.fromEntries(g.names.map((n, s) => [s, weights.personal[n] || weights.shared]));
-    parentPort.postMessage(gradeGame(g, d, Wby, weights.shared));
+    parentPort.postMessage({ ...gradeGame(g, d, Wby, weights.shared), names: g.names });
   });
 }

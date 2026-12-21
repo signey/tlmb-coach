@@ -74,7 +74,7 @@ if (isMainThread) {
   const res = new Map();
   let left = jobs.length; const t0 = Date.now();
   const finish = () => {
-    const PL = ['Tùng', 'Việt', 'VA', 'Duy'], tot = {};
+    const PL = ['Tùng', 'Việt', 'VA', 'Duy', ...(games.some((g) => g.names.includes('Máy')) ? ['Máy'] : [])], tot = {};
     for (const p of PL) tot[p] = { games: 0, real: 0, machine: 0, bot: 0, instant: 0, perGame: [] };
     for (const g of games) for (let s = 0; s < 4; s++) {
       if (!g.active[s]) continue;

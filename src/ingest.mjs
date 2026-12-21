@@ -9,6 +9,9 @@ import { allGames, engineFor, replay } from './replay.mjs';
 import { decisionsOf, gameId } from './decisions.mjs';
 
 const file = process.argv[2] || 'data/export-20261218.json';
+// Máy đánh hộ (b:1 trong biên bản, game từ bản 20261220): ván nào một ghế có dù chỉ một nước máy đánh hộ thì CẢ VÁN của ghế đó
+// tính là của "Máy" — không tính vào tiền, trình độ, thói quen của người ngồi ghế đó. Tên thật giữ trong names0.
+export const BOT_NAME = 'Máy';
 const ex = JSON.parse(readFileSync(file, 'utf8'));
 const games = [], decisions = [], bad = [];
 for (const { room, rec } of allGames(ex)) {
@@ -18,8 +21,12 @@ for (const { room, rec } of allGames(ex)) {
     const same = chk.ok && chk.delta.every((x, i) => x === rec.result.delta[i]);
     if (!same) throw new Error(chk.err || 'tiền tính lại không khớp');
     const d = await decisionsOf(room, rec);
+    const assist = [...new Set((rec.moves || []).filter((m) => m.b).map((m) => m.s))].sort();
+    const names = rec.names.map((n, s) => (assist.includes(s) ? BOT_NAME : n));
+    if (assist.length) for (const x of d.decisions) if (assist.includes(x.s)) { x.p = BOT_NAME; x.why = 'x'; }
     games.push({
-      id: d.id, room, no: rec.no, v: rec.v, t0: rec.dealtAt, t1: rec.endAt, names: rec.names, active: rec.active,
+      id: d.id, room, no: rec.no, v: rec.v, t0: rec.dealtAt, t1: rec.endAt, names, active: rec.active,
+      ...(assist.length ? { assist, names0: rec.names } : {}),
       order: rec.order, opener: rec.opener, firstGame: !!rec.firstGame, redeals: rec.redeals || 0, voteBy: rec.voteBy ?? null,
       hands0: rec.hands0, winner: rec.result.winner, instant: rec.result.instant || null, delta: rec.result.delta,
       chops: rec.result.chops || [], lines: rec.result.lines || [], nMoves: rec.moves.length,
@@ -51,6 +58,8 @@ const report = {
     decisions: cnt((d) => d.p === p && !d.forced && d.why === 'manual'),
   }])),
   bySize: Object.fromEntries([2, 3, 4].map((n) => [n, games.filter((g) => g.active.filter(Boolean).length === n).length])),
+  // ván có máy đánh hộ: theo người thật ngồi ghế đó
+  assisted: Object.fromEntries(['Tùng', 'Việt', 'VA', 'Duy'].map((p) => [p, games.filter((g) => g.assist && g.assist.some((s) => g.names0[s] === p)).length])),
 };
 writeFileSync('out/ingest-report.json', JSON.stringify(report, null, 2));
 console.log(JSON.stringify(report, null, 2));

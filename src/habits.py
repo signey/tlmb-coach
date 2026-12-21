@@ -94,7 +94,7 @@ LABEL = {
 
 
 def main():
-    D = [d for d in load_decisions() if real(d)]
+    D = [d for d in load_decisions() if real(d) and d['p'] in PLAYERS]
     hab = {k: {p: [0, 0] for p in PLAYERS} for k in LABEL}
     pos, neg = {p: [] for p in PLAYERS}, {p: [] for p in PLAYERS}
     for d in D:

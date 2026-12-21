@@ -28,7 +28,7 @@ const pick = pool.filter((_, i) => i % step === 0).slice(0, N);
 const rows = [];
 for (const [gid, d] of pick) {
   const g = games.get(gid), ds = by.get(gid);
-  const Wby = Object.fromEntries(g.names.map((nm, s) => [s, M.weights_tv.personal[nm]]));
+  const Wby = Object.fromEntries(g.names.map((nm, s) => [s, M.weights_tv.personal[nm] || M.weights.shared]));
   const dets = determinize(d, ds, Wby, rng(d.k * 31 + gid.length));
   const known = new Set([...d.h, ...d.pub]);
   const unseen = []; for (let c = 0; c < 52; c++) if (!known.has(c)) unseen.push(c);

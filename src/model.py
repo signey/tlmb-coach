@@ -118,7 +118,7 @@ def boot_ci(v, n=1000, seed=1):
 
 
 def main():
-    D = [d for d in load_decisions() if real(d)]
+    D = [d for d in load_decisions() if real(d) and d['p'] in PI]
     games = sorted({d['g'] for d in D})
     rnd = random.Random(20261218)
     rnd.shuffle(games)

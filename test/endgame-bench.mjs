@@ -38,7 +38,7 @@ const rows = [];
 for (const { g, d, ds } of pool) {
   if (used >= N) break;
   scanned++;
-  const Wby = Object.fromEntries(g.names.map((nm, s) => [s, M.weights.personal[nm]]));
+  const Wby = Object.fromEntries(g.names.map((nm, s) => [s, M.weights.personal[nm] || M.weights.shared]));
   const ex = gradeDecision(d, ds, Wby, 7 + d.k);
   if (!ex || !ex.exact || ex.cands.length < 2) continue;
   const ev = new Map(ex.cands.map((c) => [c.m, c.ev]));

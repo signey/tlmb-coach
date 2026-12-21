@@ -17,7 +17,7 @@ const pairs = [], naive = [];
 const HOLD = process.env.HELDOUT === '1' ? new Set(M.split_test) : null; // chỉ ván test, trọng số học trên train+val
 for (const [gid, ds] of by) {
   if (HOLD && !HOLD.has(gid)) continue;
-  const g = games.get(gid), Wby = Object.fromEntries(g.names.map((n, s) => [s, (HOLD ? M.weights_tv : M.weights).personal[n]]));
+  const g = games.get(gid), Wby = Object.fromEntries(g.names.map((n, s) => [s, (HOLD ? M.weights_tv : M.weights).personal[n] || M.weights.shared]));
   for (const d of ds) {
     if (!d.lead || d.why !== 'manual') continue;
     const one = d.opp.find((o) => o.n === 1); if (!one) continue;

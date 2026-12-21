@@ -49,8 +49,10 @@ function bootCI(perGame, n = 600, seed = 11) {
 }
 
 // ===== Từng người =====
+// "Máy": các ván có máy đánh hộ (cả ván của ghế đó, kể cả nước người tự bấm) — tách riêng khỏi người thật
+const BOT = 'Máy', PLX = [...PL, ...(games.some((g) => g.names.includes(BOT)) ? [BOT] : [])];
 const players = {}, cats = {};
-for (const p of PL) {
+for (const p of PLX) {
   const gs = games.filter((g) => g.active[g.names.indexOf(p)]);
   const seat = (g) => g.names.indexOf(p);
   const money = gs.reduce((t, g) => t + g.delta[seat(g)], 0) / 1000;
@@ -74,7 +76,7 @@ for (const p of PL) {
   for (const m of mine) {
     const c = `${m.lead ? 'lead' : 'follow'}-${phase(m.n)}`;
     (cat[c] ||= []).push(m.lossCV);
-    (cats[c] ||= []).push(m.lossCV);
+    if (p !== BOT) (cats[c] ||= []).push(m.lossCV);
   }
   // mẫu lỗi: chọn loại nước X trong khi nên chọn loại Y (chỉ tính lỗi rõ ràng)
   const pat = {};
@@ -90,6 +92,8 @@ for (const p of PL) {
     sig: mine.filter(SIG).length, sigLoss: Math.round(mine.filter(SIG).reduce((t, m) => t + m.loss, 0) * 10),
     cats: Object.fromEntries(Object.entries(cat).map(([k, v]) => [k, { n: v.length, loss: +(mean(v) * 10).toFixed(2) }])),
     patterns: Object.entries(pat).map(([k, v]) => ({ k, n: v.n, loss: Math.round(v.loss * 10) })).sort((a, b) => b.loss - a.loss).slice(0, 8),
+    // với Máy: số ván đánh hộ cho từng người thật
+    ...(p === BOT ? { for: Object.fromEntries(PL.map((q) => [q, gs.filter((g) => g.assist && g.assist.some((s) => g.names0[s] === q)).length]).filter(([, n]) => n)) } : {}),
   };
 }
 const table = Object.fromEntries(Object.entries(cats).map(([k, v]) => [k, { n: v.length, loss: +(mean(v) * 10).toFixed(2) }]));
