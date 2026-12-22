@@ -23,7 +23,7 @@ for (const { room, rec } of allGames(ex)) {
     const d = await decisionsOf(room, rec);
     const assist = [...new Set((rec.moves || []).filter((m) => m.b).map((m) => m.s))].sort();
     const names = rec.names.map((n, s) => (assist.includes(s) ? BOT_NAME : n));
-    if (assist.length) for (const x of d.decisions) if (assist.includes(x.s)) { x.p = BOT_NAME; x.why = 'x'; }
+    if (assist.length) for (const x of d.decisions) if (assist.includes(x.s)) { if (x.why === 'x') x.bot = 1; x.p = BOT_NAME; x.why = 'x'; } // bot = nước máy đánh thật (b:1)
     games.push({
       id: d.id, room, no: rec.no, v: rec.v, t0: rec.dealtAt, t1: rec.endAt, names, active: rec.active,
       ...(assist.length ? { assist, names0: rec.names } : {}),

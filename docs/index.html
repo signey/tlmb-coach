@@ -313,7 +313,7 @@ function vGame(g) {
       det += `<table style="margin-top:6px"><thead><tr><th>Lựa chọn</th><th>Tiền kỳ vọng</th></tr></thead><tbody>${cands.map(([m, ev], i) => `<tr><td>${mkey(m)} ${i === chosen ? '<span class="tag">đã chọn</span>' : ''} ${i === best ? '<span class="tag ok">tốt nhất</span>' : ''}</td><td class="${cls(ev)}">${nf(ev * 10, 1)}k</td></tr>`).join('')}</tbody></table>
       <div class="mut">Sai số của chênh lệch: ±${nf(se * 10, 1)}k.</div>`;
     }
-    return `<div class="mv"><div class="hd" data-a="mv" data-v="${k}"><span class="mut">${k + 1}.</span><b>${esc(g.n[s])}</b> ${cs ? cards(cs) : '<span class="mut">bỏ lượt</span>'} ${auto ? '<span class="tag">tự động</span>' : ''} ${think != null ? `<span class="mut">${nf(think / 1000, 1)}s</span>` : ''} ${gradeTag(gr)}</div><div class="det hidden" id="d${k}">${det}</div></div>`;
+    return `<div class="mv"><div class="hd" data-a="mv" data-v="${k}"><span class="mut">${k + 1}.</span><b>${esc(g.n[s])}</b> ${cs ? cards(cs) : '<span class="mut">bỏ lượt</span>'} ${auto === 2 ? '<span class="tag">máy đánh</span>' : auto ? '<span class="tag">tự động</span>' : ''} ${think != null ? `<span class="mut">${nf(think / 1000, 1)}s</span>` : ''} ${gradeTag(gr)}</div><div class="det hidden" id="d${k}">${det}</div></div>`;
   }).join('');
   const head = g.n.map((n, i) => (g.a[i] ? `<tr><td>${esc(n)}</td><td style="text-align:left;white-space:normal">${cards(g.h[i])}</td><td class="${cls(g.d[i])}">${sk(g.d[i] / 1000)}</td><td>${g.dv && g.dv[i] != null ? sk(g.dv[i] * 10) : '—'}</td></tr>` : '')).join('');
   return `<button class="btn sec" data-a="close">← Danh sách ván</button>
