@@ -128,7 +128,7 @@ const gameRows = games.map((g) => {
   const grade = {};
   if (gr) for (const m of gr.moves) grade[m.k] = [m.best, m.chosen, m.lossCV, m.loss, m.se, m.cands.map((c) => [c.m, c.ev])];
   return {
-    id: g.id, t: g.t0, n: g.names, a: g.active, o: g.order, op: g.opener, h: g.hands0, d: g.delta, w: g.winner, i: g.instant ? 1 : 0,
+    id: g.id, t: g.t0, v: g.v, n: g.names, a: g.active, o: g.order, op: g.opener, h: g.hands0, d: g.delta, w: g.winner, i: g.instant ? 1 : 0,
     dv: gr && gr.deal ? gr.deal : null,
     mv: ds.map((x) => [x.s, x.ch >= 0 ? x.legal[x.ch] : null, x.think, x.why === 'manual' ? 0 : 1]),
     gr: grade,
