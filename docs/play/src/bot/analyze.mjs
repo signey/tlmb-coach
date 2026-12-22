@@ -93,14 +93,14 @@ const allOf = (k, N, n) => { if (k > n) return 0; let p = 1; for (let j = 0; j <
 
 export function beaters(cards, unseen) {
   // các bộ trong số lá chưa thấy có thể chặn được `cards` (trừ trường hợp đơn lá, trả về danh sách lá)
-  const type = typeOf(cards), top = Math.max(...cards), U = new Set(unseen);
+  const type = typeOf(cards), top = Math.max(...cards);
+  // đơn lá thường (hay gặp nhất trong mô phỏng): không cần dựng tập hợp
+  if (type === 'single' && !TWO(top)) return { singles: unseen.filter((c) => (S(c) === S(top) && R(c) > R(top) && !TWO(c)) || TWO(c)), sets: [] };
+  const U = new Set(unseen);
   const twos = unseen.filter(TWO);
   const quads = [];
   for (let r = 0; r < 12; r++) { const q = [r * 4, r * 4 + 1, r * 4 + 2, r * 4 + 3]; if (q.every((c) => U.has(c))) quads.push(q); }
-  if (type === 'single') {
-    if (TWO(top)) return { singles: twos.filter((c) => c > top), sets: quads };
-    return { singles: unseen.filter((c) => (S(c) === S(top) && R(c) > R(top) && !TWO(c)) || TWO(c)), sets: [] };
-  }
+  if (type === 'single') return { singles: twos.filter((c) => c > top), sets: quads };
   const sets = [];
   if (type === 'pair') {
     for (let i = 0; i < twos.length; i++) for (let j = i + 1; j < twos.length; j++) if (!TWO(top) || Math.max(twos[i], twos[j]) > top) sets.push([twos[i], twos[j]]);

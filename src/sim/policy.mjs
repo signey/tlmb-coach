@@ -11,23 +11,25 @@ const FI = Object.fromEntries(FEATS.map((f, i) => [f, i]));
 export const NF = FEATS.length;
 
 // Tập lá nằm trong ít nhất một bộ nhiều lá (đôi cùng màu / đôi 2, sám, tứ quý, sảnh đồng chất ≥ 3).
+// Trả về đối tượng có .has(lá). Viết bằng mảng cờ, không Set/Map/sort (hàm này chạy rất nhiều trong mô phỏng).
+class CardFlags { constructor() { this.a = new Uint8Array(52); } has(c) { return this.a[c] === 1; } }
 export function comboCards(hand) {
-  const inc = new Set(), by = new Map();
-  for (const c of hand) { const r = R(c); if (!by.has(r)) by.set(r, []); by.get(r).push(c); }
-  for (const g of by.values()) {
-    if (g.length >= 3) g.forEach((c) => inc.add(c));
-    else if (g.length === 2 && (RED(g[0]) === RED(g[1]) || TWO(g[0]))) g.forEach((c) => inc.add(c));
+  const out = new CardFlags(), a = out.a;
+  const cnt = new Int8Array(13), red = new Int8Array(13), sm = new Int32Array(4);
+  for (let i = 0; i < hand.length; i++) { const c = hand[i], r = c >> 2, s = c & 3; cnt[r]++; if (s >= 2) red[r]++; if (r < 12) sm[s] |= 1 << r; }
+  for (let i = 0; i < hand.length; i++) {
+    const c = hand[i], r = c >> 2, n = cnt[r];
+    if (n >= 3 || (n === 2 && (r === 12 || red[r] !== 1))) a[c] = 1; // sám/tứ quý; đôi cùng màu hoặc đôi 2
   }
   for (let s = 0; s < 4; s++) {
-    const xs = hand.filter((c) => S(c) === s && !TWO(c)).sort((a, b) => a - b);
-    let run = [];
-    for (const c of xs) {
-      if (run.length && R(c) !== R(run[run.length - 1]) + 1) { if (run.length >= 3) run.forEach((z) => inc.add(z)); run = []; }
-      run.push(c);
+    const m = sm[s]; if (!m) continue;
+    let st = -1;
+    for (let r = 0; r <= 12; r++) {
+      const on = r < 12 && (m >> r) & 1;
+      if (on) { if (st < 0) st = r; } else if (st >= 0) { if (r - st >= 3) for (let q = st; q < r; q++) a[q * 4 + s] = 1; st = -1; }
     }
-    if (run.length >= 3) run.forEach((z) => inc.add(z));
   }
-  return inc;
+  return out;
 }
 const ctype = (cards) => {
   const n = cards.length;
