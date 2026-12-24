@@ -1,0 +1,64 @@
+# Tự đấu: rèn "bản năng" của máy đánh hộ bằng thói quen mới nhất, chỉ nhận bản mới khi đấu kiểm tra hơn rõ bản cũ.
+# Kết quả (mã hoá bằng COACH_KEY) ở docs/data/self.json. Hiện chỉ chạy tay.
+name: Tự đấu
+
+on:
+  workflow_dispatch:
+    inputs:
+      games:
+        description: 'Số ván tự đấu để học'
+        default: '2000'
+      evals:
+        description: 'Số ván đấu kiểm tra cũ vs mới'
+        default: '1500'
+      rounds:
+        description: 'Số vòng (học → kiểm tra)'
+        default: '1'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: coach
+  cancel-in-progress: false
+
+jobs:
+  selfplay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - run: pip install numpy scipy
+
+      - name: Kéo ván từ Firebase
+        env:
+          STATS_KEY: ${{ secrets.STATS_KEY }}
+        run: node src/fetch-firebase.mjs
+
+      - name: Học thói quen mới nhất
+        run: |
+          node src/ingest.mjs data/export-firebase.json
+          python3 src/model.py
+
+      - name: Tự đấu → học → đấu kiểm tra
+        env:
+          COACH_KEY: ${{ secrets.COACH_KEY }}
+        run: node src/expert-run.mjs ${{ inputs.games }} ${{ inputs.evals }} ${{ inputs.rounds }}
+
+      - name: Lưu bản năng
+        run: |
+          git config user.name "tlmb-coach bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add docs/data/self.json
+          if git diff --cached --quiet; then echo "Không có gì mới"; exit 0; fi
+          git commit -m "Tự đấu $(date -u +%F)"
+          git pull --rebase && git push
