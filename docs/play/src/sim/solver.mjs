@@ -1,11 +1,13 @@
 // Lấy từ signey/tlmb (stats-solver.mjs), đổi đường dẫn engine sang bản mới nhất.
 // Bộ giải cuối ván cho bàn 2 người: cả hai đánh hoàn hảo, tính đúng tiền theo luật của engine
-// (mỗi lá còn lại 10k, cóng ×2, thối 2, chặt 2/tứ quý/sảnh/sám cô và chặt đè, không về bằng 2, kẹt 2 nhường mở vòng).
+// (mỗi lá còn lại 10k, cóng ×2, thối 2, thối tứ quý, chặt 2/tứ quý/sảnh/sám cô và chặt đè, không về bằng 2, kẹt 2 nhường mở vòng).
 // Dùng để: (1) chơi nốt phần cuối trong mô phỏng thay cho máy đánh cơ bản, (2) chấm từng nước cuối ván của người thật.
 import { RuleEngine as RE, SuggestionEngine as SE, isTwo, isRed } from '../../engines/20261216a/engine.mjs';
 
 const two = isTwo;
 const twoUnits = (c) => (isRed(c) ? 10 : 5); // tính theo "cây" (10k)
+// Thối tứ quý (từ 24/12/2026): còn nguyên tứ quý chưa đánh khi hết ván → 10 cây mỗi bộ.
+const quadUnits = (hand) => { const n = new Uint8Array(13); let u = 0; for (const c of hand) if (!two(c) && ++n[c >> 2] === 4) u += 10; return u; };
 const ORDER = { single: 0, pair: 1, triple: 2, straight: 3, quad: 4, doubleQuad: 5 };
 
 const comboCache = new Map();
@@ -44,7 +46,7 @@ function keyOf(s) {
 // Tiền (cây) của người 0 khi người `w` về nhất.
 function settle(s, w) {
   const l = 1 - w, hand = s.h[l];
-  const units = hand.length * (s.played[l] ? 1 : 2) + hand.filter(two).reduce((t, c) => t + twoUnits(c), 0);
+  const units = hand.length * (s.played[l] ? 1 : 2) + hand.filter(two).reduce((t, c) => t + twoUnits(c), 0) + quadUnits(hand);
   return w === 0 ? units : -units;
 }
 // Áp một nước: trả { s2, gain } — gain = tiền (cây) người 0 nhận ngay do chặt; s2 = null nếu ván kết thúc (kèm end = tiền cuối).
@@ -164,7 +166,7 @@ function settleN(s, w) {
   const v = zeros(s.n);
   for (let i = 0; i < s.n; i++) {
     if (i === w) continue;
-    const hand = s.h[i], u = hand.length * (bit(s.played, i) ? 1 : 2) + hand.filter(two).reduce((t, c) => t + twoUnits(c), 0);
+    const hand = s.h[i], u = hand.length * (bit(s.played, i) ? 1 : 2) + hand.filter(two).reduce((t, c) => t + twoUnits(c), 0) + quadUnits(hand);
     v[i] -= u; v[w] += u;
   }
   return v;
