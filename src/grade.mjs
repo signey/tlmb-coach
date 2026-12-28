@@ -12,8 +12,12 @@ if (isMainThread) {
   const nw = +process.argv[2] || availableParallelism();
   const M = JSON.parse(readFileSync('out/model.json'));
   const games = rd('out/games.jsonl.gz');
-  const stamp = `${GRADE_V}:${CFG.K}:${M.lambda}`;
-  const old = existsSync('out/grades.jsonl.gz') ? new Map(rd('out/grades.jsonl.gz').filter((g) => g.stamp === stamp).map((g) => [g.id, g])) : new Map();
+  // Dấu kết quả chấm: chỉ đổi khi đổi máy chấm (GRADE_V) hoặc số thế giới (K). Không gắn với lambda của mô hình:
+  // lambda chọn lại mỗi lần học và hay nhảy qua lại, mỗi lần nhảy lại phải chấm lại toàn bộ (~2 giờ).
+  // Trọng số vẫn thay đổi nhẹ mỗi ngày theo dữ liệu mới; muốn chấm lại tất cả thì tăng GRADE_V.
+  const stamp = `${GRADE_V}:${CFG.K}`;
+  const okStamp = (x) => x === stamp || (typeof x === 'string' && x.startsWith(stamp + ':')); // nhận cả dấu cũ có lambda
+  const old = existsSync('out/grades.jsonl.gz') ? new Map(rd('out/grades.jsonl.gz').filter((g) => okStamp(g.stamp)).map((g) => [g.id, g])) : new Map();
   // ván có máy đánh hộ: kết quả chấm cũ (trước khi tách) ghi tên người thật cho ghế đó → chấm lại
   for (const g of games) { const o = old.get(g.id); if (o && g.assist && (!o.names || o.names.join() !== g.names.join())) old.delete(g.id); }
   const todo = games.filter((g) => !old.has(g.id));
