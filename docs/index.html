@@ -45,6 +45,7 @@ th { color: var(--mut); font-weight: 500; font-size: 12px; }
 .tag.bad { background: rgba(224,104,92,.18); color: var(--bad); }
 .tag.ok { background: rgba(95,179,124,.15); color: var(--ok); }
 .tag.unk { background: rgba(224,180,92,.12); color: var(--warn); }
+.tag.g0 { background: rgba(224,104,92,.22); color: var(--bad); } .tag.g1 { background: rgba(224,180,92,.14); color: var(--warn); } .tag.g3 { background: rgba(95,179,124,.12); color: #9fd3ae; } .tag.g4 { background: rgba(95,179,124,.22); color: var(--ok); }
 .det { margin-top: 6px; font-size: 13px; }
 .gl { display: flex; justify-content: space-between; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); cursor: pointer; }
 .btn { background: var(--acc); color: #fff; border: 0; border-radius: 8px; padding: 9px 14px; font: inherit; }
@@ -91,7 +92,7 @@ const day = (t) => new Date(t).toLocaleDateString('vi-VN', { day: '2-digit', mon
 const KIND = { pass: 'bỏ lượt', two: 'đánh 2', ace: 'đánh A', single: 'lá đơn', pair: 'đôi', triple: 'sám', straight: 'sảnh', quad: 'tứ quý' };
 const CAT = { 'lead-early': 'Mở vòng · đầu ván (từ 10 lá)', 'lead-mid': 'Mở vòng · giữa ván (5–9 lá)', 'lead-late': 'Mở vòng · cuối ván (≤4 lá)', 'follow-early': 'Chặn hay bỏ · đầu ván', 'follow-mid': 'Chặn hay bỏ · giữa ván', 'follow-late': 'Chặn hay bỏ · cuối ván' };
 const SIT = { hold2: 'Giữ 2 · đầu/giữa ván', hold2_late: 'Giữ 2 · cuối ván', ov2: 'Đè 2', break: 'Tách bộ để chặn', lead_combo: 'Mở vòng bằng bộ', lead_vs1: 'Mở lá nhỏ khi đối thủ còn 1 lá', pass_free: 'Bỏ lượt dù có rác chặn được' };
-let RES = null, TAB = 'tong', WHO = null, GF = { p: 'all', only: false }, OPEN = null, PZ = { i: 0, pick: null };
+let RES = null, TAB = 'tong', WHO = null, GF = { p: 'all', only: false }, OPEN = null, PZ = { i: 0, pick: null }, HP = 'day';
 
 // ===== Mở khoá: khoá nằm sau dấu # trong link, không bao giờ gửi lên máy chủ =====
 async function unlock() {
@@ -131,6 +132,7 @@ document.getElementById('view').addEventListener('click', (e) => {
   if (a === 'who') WHO = t.dataset.v;
   else if (a === 'gp') GF.p = t.dataset.v;
   else if (a === 'gonly') GF.only = !GF.only;
+  else if (a === 'hp') HP = t.dataset.v;
   else if (a === 'open') { OPEN = t.dataset.v; window.scrollTo(0, 0); }
   else if (a === 'close') OPEN = null;
   else if (a === 'mv') { const d = document.getElementById('d' + t.dataset.v); if (d) d.classList.toggle('hidden'); return; }
@@ -146,6 +148,37 @@ function render() {
   v.innerHTML = { tong: vTong, nguoi: vNguoi, doc: vDoc, doi: vDoi, van: vVan, bai: vBai, cach: vCach }[TAB]();
 }
 
+
+// ===== Nhóm bài (rất xấu → rất đẹp) =====
+const GN = ['Rất xấu', 'Xấu', 'Trung bình', 'Đẹp', 'Rất đẹp'];
+const gtag = (i) => (i == null ? '' : `<span class="tag g${i}">${GN[i]}</span>`);
+const playDay = (t) => new Date(t + 2 * 3600e3).toISOString().slice(0, 10); // ngày chơi tính tới 5h sáng hôm sau (giờ VN)
+function vNhomBai() {
+  const HG = RES.handGroups; if (!HG) return '';
+  const G = RES.games.filter((g) => g.hg);
+  const last = G.length ? playDay(G[G.length - 1].t) : null;
+  const from7 = last ? new Date(Date.parse(last) - 6 * 864e5).toISOString().slice(0, 10) : null;
+  const sel = HP === 'day' ? G.filter((g) => playDay(g.t) === last) : HP === '7d' ? G.filter((g) => playDay(g.t) >= from7) : G;
+  const C = Object.fromEntries([...PL, 'Cả bàn'].map((p) => [p, GN.map(() => [0, 0])]));
+  for (const g of sel) { const names = g.n0 || g.n;
+    g.hg.forEach((gi, s) => { if (gi == null || !g.a[s]) return; const p = names[s]; const win = g.w === s ? 1 : 0;
+      for (const k of [p, 'Cả bàn']) if (C[k]) { C[k][gi][0]++; C[k][gi][1] += win; } }); }
+  const chips = [['day', last ? `Ngày ${day(Date.parse(last))}` : 'Ngày gần nhất'], ['7d', '7 ngày'], ['all', 'Tất cả']].map(([k, l]) => `<button class="chip ${HP === k ? 'on' : ''}" data-a="hp" data-v="${k}">${l}</button>`).join('');
+  const rowsShare = [...PL, 'Cả bàn'].map((p) => { const a = C[p], n = a.reduce((t, x) => t + x[0], 0); if (!n) return '';
+    return `<tr><td>${p === 'Cả bàn' ? '<b>Cả bàn</b>' : p}</td>${a.map((x, i) => { const sh = x[0] / n, ref = HG.groups[i].share, big = n >= 20 && Math.abs(sh - ref) >= 0.05;
+      return `<td class="${big ? (i >= 3 ? (sh > ref ? 'pos' : 'neg') : i <= 1 ? (sh > ref ? 'neg' : 'pos') : '') : ''}">${nf(sh * 100)}%<br><span class="mut" style="font-size:11px">${nf(x[0])}</span></td>`; }).join('')}</tr>`; }).join('');
+  const rowsWin = PL.map((p) => { const a = C[p]; if (!a.some((x) => x[0])) return '';
+    return `<tr><td>${p}</td>${a.map((x) => `<td>${x[0] ? `${nf(x[1] / x[0] * 100)}%<br><span class="mut" style="font-size:11px">${nf(x[1])}/${nf(x[0])}</span>` : '—'}</td>`).join('')}</tr>`; }).join('');
+  const head = `<tr><th></th>${GN.map((n, i) => `<th>${gtag(i)}</th>`).join('')}</tr>`;
+  const ref = HG.groups.map((g, i) => `${GN[i]} ${i === 0 ? `≤ ${nf(g.max)}` : g.max == null ? `≥ ${nf(HG.groups[i - 1].max + 0.5, 1)}` : `${nf(HG.groups[i - 1].max + 0.5, 1)}–${nf(g.max)}`}: thắng ${nf(g.win2 * 100)}% ván 2 người, ${nf(g.win3 * 100)}% ván 3 người`).join(' · ');
+  return `<h2>Bài được chia</h2>
+  <p class="mut">Mỗi tay bài xếp vào 5 nhóm theo điểm bài (có tính chất, xem tab Cách tính); mỗi nhóm chiếm khoảng 1/5 số tay. Tô màu khi lệch từ 5 điểm phần trăm so với bình thường.</p>
+  <div class="chips">${chips}</div>
+  <div class="card tw"><table><thead>${head}</thead><tbody>${rowsShare || `<tr><td colspan="6" class="mut">Không có ván.</td></tr>`}</tbody></table></div>
+  <p class="mut" style="margin-top:10px">Thắng theo nhóm bài (số ván thắng / số tay trong nhóm):</p>
+  <div class="card tw"><table><thead>${head}</thead><tbody>${rowsWin}</tbody></table>
+  <p class="mut" style="margin-top:6px">Bình thường cả bàn: ${esc(ref)}.</p></div>`;
+}
 // ===== Tổng quan =====
 function vTong() {
   const P = RES.players, acc = RES.accuracy;
@@ -172,6 +205,7 @@ function vTong() {
   <h2>Tiền: phần may rủi và phần do cách đánh</h2>
   <p class="mut">"May rủi" là tiền kỳ vọng từ bài được chia nếu ai cũng đánh như người chơi trung bình của bàn. "Do cách đánh" = tiền thật − may rủi (chỉ tính các ván đã chấm). Cột cuối kèm biên độ 90%: khi biên độ lớn hơn chính con số thì chưa nói được gì, chủ yếu là nhiễu. Mức mất mỗi quyết định ở trên đáng tin hơn nhiều.</p>
   <div class="card tw"><table><thead><tr><th>Người</th><th>Ván</th><th>Tiền thật</th><th>May rủi</th><th>Do cách đánh</th></tr></thead><tbody>${rows}</tbody></table>${botNote}</div>
+  ${vNhomBai()}
   <h2>Máy có đánh hay hơn thật không</h2>
   ${ar ? `<p class="mut">Bàn 2 người, mỗi bộ bài đánh 2 lần đổi tay hoàn toàn. Đối thủ là bot bắt chước thói quen từng người (cộng quy tắc chiến thuật mà người thật vẫn theo). So với chính ${esc(ar.me)} đánh theo thói quen: tiền hơn mỗi ván, kèm biên độ 90%. Xanh = hơn rõ ràng.</p>
   <div class="card tw"><table><thead><tr><th>Đối thủ</th><th>Bot mới<br>(không tìm)</th><th>Máy<br>chấm cũ</th><th>Máy<br>chấm mới</th></tr></thead><tbody>${botRows}</tbody></table>
@@ -226,9 +260,9 @@ function vNguoi() {
   <p class="mut" style="margin-top:6px">${esc(lvl ? lvl.t : '')}</p></div>
   ${P.tags.length ? `<h2>Lối đánh</h2><div class="chips">${P.tags.map((t) => `<span class="chip">${esc(t)}</span>`).join('')}</div><p class="mut">Chỉ ghi những điểm khác 3 người kia rõ ràng (kiểm định, không phải do may rủi).</p>` : ''}
   ${text}
-  ${P.strength ? `<h2>Đánh theo sức bài trên tay</h2>
-  <p class="mut">Mọi tay bài được chia thành 3 nhóm đều nhau theo sức bài (tiền kỳ vọng từ bài, đã trừ lợi thế đi trước). "So với 3 người kia" = mỗi ván mình được nhiều hơn hay ít hơn 3 người kia khi họ cầm bài mạnh yếu tương tự (kèm biên độ 90%; xanh/đỏ = rõ ràng). "Mất/quyết định" so với máy.</p>
-  <div class="card tw"><table><thead><tr><th>Sức bài</th><th>Ván</th><th>Tiền TB mỗi ván</th><th>So với 3 người kia</th><th>Mất/quyết định</th><th>3 người kia</th></tr></thead><tbody>${['manh', 'tb', 'yeu'].map((b) => { const z = P.strength[b]; if (!z || !z.games) return ''; const clear = z.relMargin != null && Math.abs(z.rel) > z.relMargin; return `<tr><td>${{ manh: 'Mạnh', tb: 'Trung bình', yeu: 'Yếu' }[b]}</td><td>${nf(z.games)}</td><td class="${cls(z.money)}">${sk(z.money)}</td><td class="${clear ? cls(z.rel) : ''}">${sk(z.rel)}<br><span class="mut" style="font-size:11px">±${nf(z.relMargin, 1)}</span></td><td class="${z.loss.sig < 0 ? 'pos' : z.loss.sig > 0 ? 'neg' : ''}">${nf(z.loss.mean, 2)}k</td><td>${nf(z.loss.other, 2)}k</td></tr>`; }).join('')}</tbody></table></div>` : ''}
+  ${P.strength && P.strength.rd ? `<h2>Đánh theo nhóm bài trên tay</h2>
+  <p class="mut">Tay bài xếp vào 5 nhóm (rất xấu → rất đẹp). "Thắng" là tỉ lệ thắng ván 2 người, trong ngoặc là 3 người kia cầm bài cùng nhóm. "So với 3 người kia" = mỗi ván mình được nhiều hơn hay ít hơn họ khi cầm bài cùng nhóm, đã trừ phần do bài cả bàn (kèm biên độ 90%; xanh/đỏ = rõ ràng). "Mất/quyết định" so với máy, trong ngoặc là 3 người kia.</p>
+  <div class="card tw"><table><thead><tr><th>Nhóm bài</th><th>Ván</th><th>Thắng</th><th>So với 3 người kia</th><th>Mất/quyết định</th></tr></thead><tbody>${['rd', 'd', 'tb', 'x', 'rx'].map((b) => { const z = P.strength[b]; if (!z || !z.games) return ''; const gi = ['rx', 'x', 'tb', 'd', 'rd'].indexOf(b); const clear = z.relMargin != null && Math.abs(z.rel) > z.relMargin; const w = z.win2 && z.win2.n ? `<span class="${z.win2.sig > 0 ? 'pos' : z.win2.sig < 0 ? 'neg' : ''}">${nf(z.win2.p * 100)}%</span><br><span class="mut" style="font-size:11px">(${nf(z.win2.other * 100)}%)</span>` : '—'; return `<tr><td>${gtag(gi)}</td><td>${nf(z.games)}<br><span class="mut" style="font-size:11px">${nf((z.share || 0) * 100)}% tay</span></td><td>${w}</td><td class="${clear ? cls(z.rel) : ''}">${sk(z.rel)}<br><span class="mut" style="font-size:11px">±${nf(z.relMargin, 1)}</span></td><td class="${z.loss.sig < 0 ? 'pos' : z.loss.sig > 0 ? 'neg' : ''}">${nf(z.loss.mean, 2)}k<br><span class="mut" style="font-size:11px">(${nf(z.loss.other, 2)}k)</span></td></tr>`; }).join('')}</tbody></table></div>` : ''}
   <h2>Chỉ số chi tiết</h2>
   <p class="mut">So với 3 người còn lại. ▲▼ = khác rõ ràng (chênh từ 3 điểm phần trăm và vượt mức dao động ngẫu nhiên). Cột cuối là số lần gặp.</p>
   <div class="card tw"><table><thead><tr><th>Chỉ số</th><th>${esc(WHO)}</th><th>3 người kia</th><th>Lần</th></tr></thead><tbody>${metrics}</tbody></table></div>
@@ -315,7 +349,7 @@ function vGame(g) {
     }
     return `<div class="mv"><div class="hd" data-a="mv" data-v="${k}"><span class="mut">${k + 1}.</span><b>${esc(g.n[s])}</b> ${cs ? cards(cs) : '<span class="mut">bỏ lượt</span>'} ${auto === 2 ? '<span class="tag">máy đánh</span>' : auto ? '<span class="tag">tự động</span>' : ''} ${think != null ? `<span class="mut">${nf(think / 1000, 1)}s</span>` : ''} ${gradeTag(gr)}</div><div class="det hidden" id="d${k}">${det}</div></div>`;
   }).join('');
-  const head = g.n.map((n, i) => (g.a[i] ? `<tr><td>${esc(n)}</td><td style="text-align:left;white-space:normal">${cards(g.h[i])}</td><td class="${cls(g.d[i])}">${sk(g.d[i] / 1000)}</td><td>${g.dv && g.dv[i] != null ? sk(g.dv[i] * 10) : '—'}</td></tr>` : '')).join('');
+  const head = g.n.map((n, i) => (g.a[i] ? `<tr><td>${esc(n)}</td><td style="text-align:left;white-space:normal">${cards(g.h[i])} ${g.hg ? gtag(g.hg[i]) : ''}</td><td class="${cls(g.d[i])}">${sk(g.d[i] / 1000)}</td><td>${g.dv && g.dv[i] != null ? sk(g.dv[i] * 10) : '—'}</td></tr>` : '')).join('');
   return `<button class="btn sec" data-a="close">← Danh sách ván</button>
   <h2>${dt(g.t)} · #${+g.id.split('/')[1]}</h2>
   <div class="card tw"><table><thead><tr><th>Người</th><th style="text-align:left">Bài chia</th><th>Tiền</th><th>Kỳ vọng từ bài</th></tr></thead><tbody>${head}</tbody></table></div>
@@ -355,8 +389,10 @@ function vCach() {
   ${RES.calibration ? (() => { const c = RES.calibration, w = c.withInference.bins.filter((b) => b.n >= 20); return `<h3>Máy đoán bài ẩn có đúng không</h3><p>Kiểm trên ${nf(c.n)} tình huống đối thủ còn 1 lá: máy đoán xác suất lá cuối của họ chặn được lá đơn mình định đánh, rồi so với lá thật.</p>
   <div class="tw"><table><thead><tr><th>Máy đoán</th><th>Số lần</th><th>Trung bình máy đoán</th><th>Thực tế</th></tr></thead><tbody>${w.map((b) => `<tr><td>${b.bin.replace('-', '–')}</td><td>${nf(b.n)}</td><td>${nf(b.pred * 100)}%</td><td>${nf(b.real * 100)}%</td></tr>`).join('')}</tbody></table></div>
   <p class="mut">Sai số (Brier, càng nhỏ càng tốt): có suy luận ${nf(c.withInference.brier, 4)}, chỉ đếm bài ${nf(c.countingOnly.brier, 4)}. Máy vẫn đánh giá hơi thấp nguy cơ bị chặn (khoảng 5 điểm phần trăm ở mức 10–30%), vì người chơi hay giữ lá lớn tới cuối hơn cả mô hình thói quen nghĩ.</p>`; })() : ''}
-  <h3>Lịch sử sửa lỗi</h3><p>18/12: máy chấm bản đầu cho người được chấm đánh tiếp bằng bot chỉ bắt chước thói quen. Bot này không hiểu kẹt 2, nên chấm sai những thế như 8♥ A♥ 2♥ và khuyên đánh 2 quá nhiều. Đã làm lại toàn bộ cách đánh tiếp trong mô phỏng, thêm bộ thế bài cơ bản và đấu thử. Kiểm tra độ khớp cho thấy máy đoán bài ẩn quá lạc quan (đánh giá thấp nguy cơ bị chặn), nên đã thêm suy luận từ mọi nước đối thủ đã đánh (không chỉ lần bỏ lượt), rồi chấm lại toàn bộ.</p><p>19/12: thử bot tìm kiếm sâu (cây tìm kiếm nhiều bước theo thông tin mình có, đối thủ đánh theo thói quen). Trên 200 thế cuối ván thật có đáp án giải trọn, bot sâu chỉ mất trung bình 0,09 cây mỗi thế, gần bằng máy chấm hiện tại (0,11 cây). Đấu thử 150 bộ bài đổi tay với cùng thời gian tính: bot sâu kém cách tìm hiện tại được cho thêm mẫu (−4,5k ± 1,5k mỗi ván). Vì vậy không dùng bot sâu để chấm; mã vẫn giữ trong <code>src/bot/ismcts.mjs</code>.</p><p>19/12 (bản chấm g5): phần đoán bài ẩn dùng thêm tốc độ bỏ lượt (người khác nhìn thấy được) và thói quen đánh lá to trong hai lá liền nhau, đồng thời rút 512 bộ bài giả định thay vì 128. Kiểm trên các ván mô hình chưa học: lượng thông tin máy đọc được về bài ẩn, vượt trên việc chỉ đếm bài, tăng từ 2,1% lên 3,7% (900 quyết định, chênh rõ); với đối thủ còn 1 lá, xác suất lá cuối chặn được lá của mình cũng khớp thực tế hơn. Riêng tốc độ bỏ lượt giúp đoán người vừa bỏ lượt có bài chặn hay không chính xác hơn khoảng 5%. Toàn bộ ván được chấm lại.</p><p>21/12: tách các ván có máy đánh hộ. Ván nào một ghế có dù chỉ một nước do máy đánh hộ thì cả ván của ghế đó tính cho "Máy đánh hộ" (kể cả những nước người tự bấm): không tính vào tiền, trình độ, thói quen, đọc bài của người ngồi ghế đó. Ván đó được chấm lại.</p>
+  <h3>Lịch sử sửa lỗi</h3><p>18/12: máy chấm bản đầu cho người được chấm đánh tiếp bằng bot chỉ bắt chước thói quen. Bot này không hiểu kẹt 2, nên chấm sai những thế như 8♥ A♥ 2♥ và khuyên đánh 2 quá nhiều. Đã làm lại toàn bộ cách đánh tiếp trong mô phỏng, thêm bộ thế bài cơ bản và đấu thử. Kiểm tra độ khớp cho thấy máy đoán bài ẩn quá lạc quan (đánh giá thấp nguy cơ bị chặn), nên đã thêm suy luận từ mọi nước đối thủ đã đánh (không chỉ lần bỏ lượt), rồi chấm lại toàn bộ.</p><p>19/12: thử bot tìm kiếm sâu (cây tìm kiếm nhiều bước theo thông tin mình có, đối thủ đánh theo thói quen). Trên 200 thế cuối ván thật có đáp án giải trọn, bot sâu chỉ mất trung bình 0,09 cây mỗi thế, gần bằng máy chấm hiện tại (0,11 cây). Đấu thử 150 bộ bài đổi tay với cùng thời gian tính: bot sâu kém cách tìm hiện tại được cho thêm mẫu (−4,5k ± 1,5k mỗi ván). Vì vậy không dùng bot sâu để chấm; mã vẫn giữ trong <code>src/bot/ismcts.mjs</code>.</p><p>19/12 (bản chấm g5): phần đoán bài ẩn dùng thêm tốc độ bỏ lượt (người khác nhìn thấy được) và thói quen đánh lá to trong hai lá liền nhau, đồng thời rút 512 bộ bài giả định thay vì 128. Kiểm trên các ván mô hình chưa học: lượng thông tin máy đọc được về bài ẩn, vượt trên việc chỉ đếm bài, tăng từ 2,1% lên 3,7% (900 quyết định, chênh rõ); với đối thủ còn 1 lá, xác suất lá cuối chặn được lá của mình cũng khớp thực tế hơn. Riêng tốc độ bỏ lượt giúp đoán người vừa bỏ lượt có bài chặn hay không chính xác hơn khoảng 5%. Toàn bộ ván được chấm lại.</p><p>01/01: thay 3 mức "sức bài" bằng 5 nhóm bài (rất xấu → rất đẹp), điểm bài có tính chất. Thêm phần Bài được chia ở trang Tổng quan và nhãn nhóm bài ở từng ván.</p><p>21/12: tách các ván có máy đánh hộ. Ván nào một ghế có dù chỉ một nước do máy đánh hộ thì cả ván của ghế đó tính cho "Máy đánh hộ" (kể cả những nước người tự bấm): không tính vào tiền, trình độ, thói quen, đọc bài của người ngồi ghế đó. Ván đó được chấm lại.</p>
   <h3>May rủi</h3><p>Tiền kỳ vọng từ bài được chia: mô phỏng 160 lần từ lúc chia, mọi người đánh như người chơi trung bình của bàn.</p>
+  <h3>Nhóm bài</h3><p>Điểm bài = 3 × số lá 2 + 1,5 × số lá A + 1 × số lá K + 2 nếu có tứ quý − 0,5 × số lá rác + 0,5 × số chất có lá Q, K hoặc A. Lá rác là lá 3 đến 10 đứng lẻ, không nằm trong đôi cùng màu, sám, tứ quý hay sảnh cùng chất. Phần chất có vì luật phải chặn cùng chất: lá to dồn vào một chất dễ nằm chết trên tay. Trọng số học từ kết quả thật của bàn; chỉ nhìn bài mình thì điểm này xếp đúng tay thắng/thua khoảng 83% ở ván 2 người, ngang mô hình nhiều đặc trưng; biết thêm bài đối thủ (phần may rủi) thì khoảng 91%.</p>
+  <p>5 nhóm chia theo điểm, mỗi nhóm khoảng 1/5 số tay: rất xấu (≤ 1), xấu (1,5–3), trung bình (3,5–5), đẹp (5,5–7), rất đẹp (≥ 7,5). Nhóm bài chỉ nói tay bài của mình tốt hay xấu; ai hên ai xui trong từng ván thì xem phần may rủi, vì nó so với cả bài đối thủ.</p>
   <h3>Giới hạn</h3><p>Máy đoán bài ẩn chỉ dựa vào những lần đối thủ bỏ lượt, chưa dựa vào việc họ chọn đánh lá nào. "Nước tốt nhất" là tốt nhất nếu sau đó mọi người đánh tiếp như thói quen của họ (cộng quy tắc chiến thuật), không phải trước người đánh hoàn hảo. Máy chỉ nhìn trước một nước rồi mô phỏng, nên ở những thế cần kế hoạch nhiều bước tinh tế, đánh giá vẫn có thể lệch; thế nào anh thấy vô lý thì gửi em để thêm vào bộ kiểm tra. Bàn 4 người còn rất ít ván.</p>
   <h3>Chỗ máy và người khác nhau nhiều nhất: lá 2</h3><p>Trong các tình huống có thể đánh 2, máy chọn đánh 2 khoảng một nửa số lần, người chơi chỉ khoảng một phần ba. Lý do chính máy đưa ra: luật không được về bằng 2 và bị thối 2 khi thua, nên giữ 2 tới cuối rất dễ mất tiền trước chính những đối thủ này. Phần đấu bot ở trang Tổng quan là bằng chứng độc lập: nếu đánh theo máy lời hơn đánh theo thói quen một cách rõ ràng thì lời khuyên này đáng tin; nếu chênh lệch nằm trong biên độ thì chưa.</p>
   <p class="mut">Cấu hình chấm: ${esc(m.cfg || '—')}.</p></div>`;

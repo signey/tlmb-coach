@@ -4,6 +4,7 @@ import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { seal } from './crypto.mjs';
 import { buildProfiles } from './profile.mjs';
+import { handScore, GROUPS } from './hand-score.mjs';
 import { buildTells } from './tells-report.mjs';
 
 const ME = process.argv[2] || 'Tùng';
@@ -128,7 +129,8 @@ const gameRows = games.map((g) => {
   const grade = {};
   if (gr) for (const m of gr.moves) grade[m.k] = [m.best, m.chosen, m.lossCV, m.loss, m.se, m.cands.map((c) => [c.m, c.ev])];
   return {
-    id: g.id, t: g.t0, v: g.v, n: g.names, a: g.active, o: g.order, op: g.opener, h: g.hands0, d: g.delta, w: g.winner, i: g.instant ? 1 : 0,
+    id: g.id, t: g.t0, v: g.v, n: g.names, ...(g.names0 ? { n0: g.names0 } : {}), a: g.active, o: g.order, op: g.opener, h: g.hands0, d: g.delta, w: g.winner, i: g.instant ? 1 : 0,
+    hg: g.hands0.map((h, s) => (g.active[s] && h && h.length ? GROUPS.findIndex((G) => handScore(h) <= G.max + 1e-9) : null)),
     dv: gr && gr.deal ? gr.deal : null,
     mv: ds.map((x) => [x.s, x.ch >= 0 ? x.legal[x.ch] : null, x.think, x.bot ? 2 : x.why === 'manual' ? 0 : 1]),
     gr: grade,
@@ -150,12 +152,21 @@ for (const g of games) {
 puzzles.sort((a, b) => b.loss - a.loss);
 
 const profiles = buildProfiles({ games, decisions: D, grades, habits, players, me: ME });
+// Nhóm bài (rất xấu → rất đẹp): tỉ lệ số tay và tỉ lệ thắng thật của cả bàn, theo số người trong ván
+const handGroups = (() => {
+  const n = GROUPS.map(() => 0), w = { 2: GROUPS.map(() => [0, 0]), 3: GROUPS.map(() => [0, 0]), 4: GROUPS.map(() => [0, 0]) };
+  for (const g of games) { const np = g.active.filter(Boolean).length;
+    for (let s = 0; s < 4; s++) if (g.active[s]) { const i = GROUPS.findIndex((G) => handScore(g.hands0[s]) <= G.max + 1e-9); n[i]++; if (w[np]) { w[np][i][1]++; if (g.winner === s) w[np][i][0]++; } } }
+  const tot = n.reduce((a, b) => a + b, 0);
+  return { groups: GROUPS.map((G, i) => ({ key: G.key, name: G.name, max: Number.isFinite(G.max) ? G.max : null, share: tot ? n[i] / tot : 0,
+    win2: w[2][i][1] ? w[2][i][0] / w[2][i][1] : null, win3: w[3][i][1] ? w[3][i][0] / w[3][i][1] : null })) };
+})();
 const tells = buildTells(rj('out/tells.json'));
 const by = (p) => model.by_player[p];
 const results = {
   meta: { built: new Date().toISOString(), me: ME, games: games.length, graded: grades.length, moves: grades.reduce((t, g) => t + g.moves.length, 0),
     first: games[0].t0, last: games[games.length - 1].t0, cfg: grades[0] ? grades[0].stamp : null },
-  players, table, tips, habits, arena, tactics, audit, calibration, profiles, tells,
+  players, table, tips, habits, arena, tactics, audit, calibration, profiles, tells, handGroups,
   // trọng số thói quen cho trang đánh thử (bot "Như X" và cách bot mạnh đoán bài từng người)
   bots: { feats: model.weights.feats, shared: model.weights.shared, personal: model.weights.personal },
   accuracy: Object.fromEntries([...PL, 'Cả bàn'].map((p) => { const b = p === 'Cả bàn' ? model.overall : by(p); return [p, { n: b.n, random: b.random.top1, rule: b.rule.top1, shared: b.shared.top1, personal: b.personal.top1, gain: b.personal_vs_shared_ll }]; })),
