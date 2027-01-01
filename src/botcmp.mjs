@@ -26,10 +26,42 @@ import { RuleEngine as RE } from '../engines/20261216a/engine.mjs';
 const ENV = process.env;
 const MAX_W = +(ENV.CMP_W || 256); // số bộ bài giả định tối đa mỗi nước (game: tới 1536 trong 9 giây; máy yếu ít hơn)
 const STEP = 32, MIN_W = 64, Z = 2.2, LOT_M = 384, LOT_K = 96, EPS = 0.03;
-export const EXACT_AT = { 2: +(ENV.EXACT2 || 10), 3: +(ENV.EXACT3 || 10), 4: +(ENV.EXACT4 || 12) };
+export const EXACT_AT = { 2: +(ENV.EXACT2 || 12), 3: +(ENV.EXACT3 || 10), 4: +(ENV.EXACT4 || 12) };
 const EXACT_BUDGET = +(ENV.EXACT_BUDGET || 30000);
 const OPPS = ['Việt', 'VA', 'Duy'];
 const total = (s) => s.h.reduce((t, h) => t + h.length, 0);
+
+// Giải chính xác bàn 2 người (tổng tiền luôn bằng 0 → cắt tỉa alpha-beta, nhanh hơn nhiều so với maxn chung).
+// Trả về tiền của ghế 0 từ thế s về sau, hai bên đánh hoàn hảo, biết bài nhau. ctx.tt lưu cả cận trên/dưới.
+const M2 = (cards) => { let m = 0; for (const c of cards) m += 2 ** c; return m; };
+function key2(s) {
+  const ch = s.ch;
+  let k = M2(s.h[0]) + ',' + M2(s.h[1]) + (s.t ? '#' + M2(s.t.c.cards) + '@' + s.t.by : '#') + '#' + (s.turn | (s.passed << 2) | (s.played << 6) | (s.opens << 10));
+  if (ch.qc || ch.sc || ch.list.length) k += '#' + ch.qc + ',' + ch.sc + ',' + ch.list.map((x) => x.a + ':' + x.to).join(';');
+  return k;
+}
+function ab2(s, alpha, beta, ctx) {
+  const key = key2(s), e = ctx.tt.get(key);
+  if (e) { if (e.f === 0) return e.v; if (e.f > 0 && e.v >= beta) return e.v; if (e.f < 0 && e.v <= alpha) return e.v; }
+  if (++ctx.nodes > ctx.max) throw new Error('budget');
+  const p = s.turn, a0 = alpha;
+  const moves = movesAt(s).sort((x, y) => (y ? y.cards.length : -1) - (x ? x.cards.length : -1)); // nước nhiều lá trước, bỏ lượt sau cùng
+  let best = -Infinity;
+  for (const mv of moves) {
+    const r = applyN(s, mv);
+    let v = r.gain ? r.gain[p] : 0;
+    if (!r.s2) v += r.end[p];
+    else if (r.s2.turn === p) v += ab2(r.s2, alpha - v, beta - v, ctx);
+    else v -= ab2(r.s2, -(beta - v), -(alpha - v), ctx);
+    if (v > best) best = v;
+    if (best > alpha) alpha = best;
+    if (alpha >= beta) break;
+  }
+  ctx.tt.set(key, { v: best, f: best <= a0 ? -1 : best >= beta ? 1 : 0 });
+  return best;
+}
+export function solve2(s, ctx) { const v = ab2(s, -Infinity, Infinity, ctx); return s.turn === 0 ? v : -v; }
+const solveAny = (s, ctx) => (s.n === 2 ? solve2(s, ctx) : solveN(s, ctx)[0]);
 
 function decisionOf(s, hist, seen) {
   const p = s.turn, n = s.n, opp = [];
@@ -49,7 +81,7 @@ export function playoutX(s, Wseat, sd, seen, exact, ctx, plan = false) {
   const rnd = rng(sd);
   for (let steps = 0; cur && steps < 400; steps++) {
     if (exact && total(cur) <= EXACT_AT[cur.n]) {
-      try { return money + solveN(cur, ctx)[0]; } catch { exact = false; } // quá ngân sách: đánh tiếp theo quy tắc
+      try { return money + solveAny(cur, ctx); } catch { exact = false; } // quá ngân sách: đánh tiếp theo quy tắc
     }
     let mv;
     if (plan && cur.turn === 0) { const cards = plannerState(cur, seen); mv = cards ? RE.classify(cards) : null; }
@@ -158,7 +190,8 @@ function variant(spec, M) {
   return o;
 }
 
-if (isMainThread) {
+const RUN = process.argv[1] && import.meta.url.endsWith(process.argv[1].split('/').pop());
+if (isMainThread && RUN) {
   const [nStr, specA, specB, out = 'out/botcmp.json', nwStr] = process.argv.slice(2);
   const M = JSON.parse(readFileSync('out/model.json'));
   const N = +nStr, nw = +nwStr || availableParallelism(), base = +(ENV.CMP_SEED || 12345);
@@ -175,7 +208,7 @@ if (isMainThread) {
   const o = { A: specA, B: specB, W: MAX_W, exactAt: EXACT_AT, a: stat((r) => r.a), b: stat((r) => r.b), diff: stat((r) => r.b - r.a), byNp, minutes: +((Date.now() - t0) / 60000).toFixed(1) };
   writeFileSync(out, JSON.stringify(o));
   console.log(`${specB} − ${specA} = ${o.diff.m} ± ${o.diff.se} cây/ván (n=${o.diff.n}; A ${o.a.m}, B ${o.b.m}) · theo số người ${JSON.stringify(byNp)} · ${o.minutes} phút`);
-} else {
+} else if (!isMainThread && workerData && workerData.ids) {
   const { ids, base, P, A, B } = workerData;
   for (const i of ids) {
     const deal = dealOf(i, base);
