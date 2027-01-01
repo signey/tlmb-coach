@@ -1,0 +1,71 @@
+# So sánh các bản máy đánh hộ trên cùng các bộ bài (chạy tay). Mỗi cặp so sánh chạy ở một máy riêng (song song).
+# Log chỉ in số tổng hợp (cây/ván ± sai số), không in bài hay thông số.
+# Cặp: "A B", mỗi bên ghép bằng +: base | exact | noeps | v@<commit> (thông số máy đánh hộ ở commit đó)
+name: So bot
+
+on:
+  workflow_dispatch:
+    inputs:
+      pairs:
+        description: 'Danh sách cặp (JSON), vd ["base exact","v@HEAD v@03d2290"]'
+        default: '["base exact"]'
+      deals:
+        description: 'Số bộ bài mỗi cặp'
+        default: '400'
+      worlds:
+        description: 'Số bộ bài giả định tối đa mỗi nước'
+        default: '128'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: botcmp
+  cancel-in-progress: false
+
+jobs:
+  cmp:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        pair: ${{ fromJSON(inputs.pairs) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install numpy scipy
+      - name: Kéo ván từ Firebase
+        env:
+          STATS_KEY: ${{ secrets.STATS_KEY }}
+        run: node src/fetch-firebase.mjs > /dev/null
+      - name: Học thói quen mới nhất (đối thủ giả lập)
+        run: |
+          node src/ingest.mjs data/export-firebase.json > /dev/null
+          python3 src/model.py > /dev/null
+      - name: So
+        env:
+          COACH_KEY: ${{ secrets.COACH_KEY }}
+          CMP_W: ${{ inputs.worlds }}
+        run: |
+          set -e
+          SPEC=""
+          for side in ${{ matrix.pair }}; do
+            out=""
+            for part in $(echo "$side" | tr '+' ' '); do
+              case "$part" in
+                v@*) sha="${part#v@}"; f="out/w-$sha.json"; node src/botcmp-weights.mjs "$sha" "$f"; p="w@$f" ;;
+                *) p="$part" ;;
+              esac
+              out="${out:+$out+}$p"
+            done
+            SPEC="$SPEC $out"
+          done
+          node src/botcmp.mjs ${{ inputs.deals }} $SPEC out/botcmp.json 4
