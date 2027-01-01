@@ -109,18 +109,32 @@ export function runOneX(d, Wseat, st, mv, sd, exact, ctx, plan = false) {
 }
 
 // Giống pickMove của game (wk.mjs), giới hạn theo số bộ bài.
+// par<k>: chạy k cuộc đua độc lập (như k luồng máy trên điện thoại), gộp trung bình theo số bộ bài của từng nước,
+// chọn nước tốt nhất trong các nước còn trụ lại ở ít nhất một luồng.
 function pick(s, hist, seen, W, rnd, opt) {
   const moves = movesAt(s);
   if (moves.length === 1) return moves[0];
   const fin = moves.find((m) => m && m.cards.length === s.h[s.turn].length);
   if (fin) return fin; // về luôn
+  const k = opt.par || 1;
+  if (k === 1) { const r = race(s, hist, seen, W, rnd, opt, moves); return moves[r.alive[0]]; }
+  const sum = moves.map(() => 0), n = moves.map(() => 0), alive = new Set();
+  for (let i = 0; i < k; i++) {
+    const r = race(s, hist, seen, W, rng(Math.floor(rnd() * 2 ** 31)), opt, moves);
+    r.vals.forEach((v, a) => { for (const x of v) sum[a] += x; n[a] += v.length; });
+    r.alive.forEach((a) => alive.add(a));
+  }
+  let best = -1; for (const a of alive) if (best < 0 || sum[a] / n[a] > sum[best] / n[best]) best = a;
+  return moves[best];
+}
+function race(s, hist, seen, W, rnd, opt, moves) {
   const d = decisionOf(s, hist, seen);
   const Wby = Object.fromEntries(W.map((w, i) => [i, w]));
   const Wseat = d.seats.map((x) => W[x]);
   const dets = [], more = () => { for (const x of determinize(d, hist, Wby, rnd, { M: LOT_M, K: LOT_K })) dets.push({ hands: x.hands, sd: Math.floor(rnd() * 2 ** 31) }); };
   const vals = moves.map(() => []);
   let alive = moves.map((_, a) => a), w = 0;
-  const maxW = opt.nW || MAX_W, exact = opt.exact && total(s) <= EXACT_ROOT[s.n];
+  const maxW = opt.nW || MAX_W, exact = opt.exact && total(s) <= (opt.root || EXACT_ROOT)[s.n];
   while (w < maxW) {
     while (dets.length < w + STEP) more();
     for (let j = w; j < w + STEP; j++) {
@@ -141,7 +155,7 @@ function pick(s, hist, seen, W, rnd, opt) {
     }
     if (alive.length === 1) break;
   }
-  return moves[alive[0]];
+  return { vals, alive };
 }
 
 function playGame(deal, bot, Wbot, P, opt) {
@@ -209,8 +223,10 @@ function variant(spec, M) {
   const o = { exact: false, noeps: false, plan: false, W: { shared: M.weights.shared, personal: M.weights.personal } };
   for (const part of spec.split('+')) {
     if (part === 'exact') o.exact = true;
+    else if (part === 'ex12') { o.exact = true; o.root = { 2: 12, 3: 0, 4: 0 }; } // chỉ bàn 2, chỉ khi còn ≤12 lá (đoạn cuối thật)
     else if (part === 'noeps') o.noeps = true;
     else if (part === 'plan') o.plan = true;
+    else if (/^par\d+$/.test(part)) o.par = +part.slice(3);
     else if (/^W\d+$/.test(part)) o.nW = +part.slice(1);
     else if (part.startsWith('w@')) { const j = JSON.parse(readFileSync(part.slice(2))); o.W = { shared: j.shared, personal: j.personal || {} }; }
     else if (part !== 'base') throw new Error('biến thể lạ: ' + part);
