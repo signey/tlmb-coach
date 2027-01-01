@@ -6,6 +6,8 @@
 // Các biến thể (ghép bằng dấu +):
 //   base   — như game hiện tại
 //   exact  — cuối ván giải chính xác trên từng bộ bài giả định (thay cho đánh thử theo quy tắc)
+//   plan   — khi đánh thử, các nước sau của chính máy đi theo bot chiến thuật (thay cho thói quen chung của bàn)
+//   W<n>   — số bộ bài giả định tối đa mỗi nước (mặc định CMP_W)
 //   noeps  — bỏ bước coi hai nước sát nhau (< 0,03 cây) là ngang (bản trước 31/12)
 //   w@<file>  — dùng bộ thông số (shared + personal) trong <file> (json {shared, personal}) cho máy đánh hộ
 // Cách chạy: node src/botcmp.mjs <số bộ bài> <biếnthểA> <biếnthểB> [file ra] [số luồng]
@@ -18,6 +20,8 @@ import { makeDeck } from '../engines/20261216a/engine.mjs';
 import { applyN, makeStateN, movesAt, solveN, newCtx } from './sim/solver.mjs';
 import { rng, playout2, hybridPick } from './sim/rollout.mjs';
 import { determinize, stateFor } from './grade-core.mjs';
+import { plannerState } from './bot/planner.mjs';
+import { RuleEngine as RE } from '../engines/20261216a/engine.mjs';
 
 const ENV = process.env;
 const MAX_W = +(ENV.CMP_W || 256); // số bộ bài giả định tối đa mỗi nước (game: tới 1536 trong 9 giây; máy yếu ít hơn)
@@ -40,14 +44,16 @@ function decisionOf(s, hist, seen) {
 
 // Đánh thử tới hết ván; với exact: tới lúc tổng số lá còn ít thì giải chính xác (mọi người đánh hoàn hảo, biết bài nhau
 // TRONG bộ bài giả định này). ctx dùng chung cho mọi nước thử trên cùng một bộ bài (các nhánh trùng nhau nhiều).
-export function playoutX(s, Wseat, sd, seen, exact, ctx) {
+export function playoutX(s, Wseat, sd, seen, exact, ctx, plan = false) {
   let cur = s, money = 0;
   const rnd = rng(sd);
   for (let steps = 0; cur && steps < 400; steps++) {
     if (exact && total(cur) <= EXACT_AT[cur.n]) {
       try { return money + solveN(cur, ctx)[0]; } catch { exact = false; } // quá ngân sách: đánh tiếp theo quy tắc
     }
-    const mv = hybridPick(cur, Wseat, rnd, seen);
+    let mv;
+    if (plan && cur.turn === 0) { const cards = plannerState(cur, seen); mv = cards ? RE.classify(cards) : null; }
+    else mv = hybridPick(cur, Wseat, rnd, seen);
     if (mv) for (const c of mv.cards) seen[c] = 1;
     const r = applyN(cur, mv);
     if (r.gain) money += r.gain[0];
@@ -57,14 +63,14 @@ export function playoutX(s, Wseat, sd, seen, exact, ctx) {
   return money;
 }
 
-export function runOneX(d, Wseat, st, mv, sd, exact, ctx) {
+export function runOneX(d, Wseat, st, mv, sd, exact, ctx, plan = false) {
   const r = applyN(st, mv);
   const v = r.gain ? r.gain[0] : 0;
   if (!r.s2) return v + r.end[0];
   const sn = new Uint8Array(52); d.pub.forEach((c) => { sn[c] = 1; });
   if (mv) for (const c of mv.cards) sn[c] = 1;
-  if (!exact) return v + playout2(r.s2, Wseat, rng(sd), { selfIdx: 0, seen: sn, oppMode: 'hybrid' })[0];
-  return v + playoutX(r.s2, Wseat, sd, sn, true, ctx);
+  if (!exact && !plan) return v + playout2(r.s2, Wseat, rng(sd), { selfIdx: 0, seen: sn, oppMode: 'hybrid' })[0];
+  return v + playoutX(r.s2, Wseat, sd, sn, exact, ctx, plan);
 }
 
 // Giống pickMove của game (wk.mjs), giới hạn theo số bộ bài.
@@ -79,11 +85,12 @@ function pick(s, hist, seen, W, rnd, opt) {
   const dets = [], more = () => { for (const x of determinize(d, hist, Wby, rnd, { M: LOT_M, K: LOT_K })) dets.push({ hands: x.hands, sd: Math.floor(rnd() * 2 ** 31) }); };
   const vals = moves.map(() => []);
   let alive = moves.map((_, a) => a), w = 0;
-  while (w < MAX_W) {
+  const maxW = opt.nW || MAX_W;
+  while (w < maxW) {
     while (dets.length < w + STEP) more();
     for (let j = w; j < w + STEP; j++) {
       const st = stateFor(d, dets[j].hands), ctx = opt.exact ? newCtx(EXACT_BUDGET) : null;
-      for (const a of alive) vals[a].push(runOneX(d, Wseat, st, moves[a], dets[j].sd, opt.exact, ctx));
+      for (const a of alive) vals[a].push(runOneX(d, Wseat, st, moves[a], dets[j].sd, opt.exact, ctx, opt.plan));
     }
     w += STEP;
     const sum = (a) => { let t = 0; for (let j = 0; j < w; j++) t += vals[a][j]; return t; };
@@ -139,10 +146,12 @@ function dealOf(i, base) {
 }
 
 function variant(spec, M) {
-  const o = { exact: false, noeps: false, W: { shared: M.weights.shared, personal: M.weights.personal } };
+  const o = { exact: false, noeps: false, plan: false, W: { shared: M.weights.shared, personal: M.weights.personal } };
   for (const part of spec.split('+')) {
     if (part === 'exact') o.exact = true;
     else if (part === 'noeps') o.noeps = true;
+    else if (part === 'plan') o.plan = true;
+    else if (/^W\d+$/.test(part)) o.nW = +part.slice(1);
     else if (part.startsWith('w@')) { const j = JSON.parse(readFileSync(part.slice(2))); o.W = { shared: j.shared, personal: j.personal || {} }; }
     else if (part !== 'base') throw new Error('biến thể lạ: ' + part);
   }
