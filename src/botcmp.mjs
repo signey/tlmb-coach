@@ -28,6 +28,9 @@ const MAX_W = +(ENV.CMP_W || 256); // số bộ bài giả định tối đa m�
 const STEP = 32, MIN_W = 64, Z = 2.2, LOT_M = 384, LOT_K = 96, EPS = 0.03;
 export const EXACT_AT = { 2: +(ENV.EXACT2 || 12), 3: +(ENV.EXACT3 || 10), 4: +(ENV.EXACT4 || 12) };
 const EXACT_BUDGET = +(ENV.EXACT_BUDGET || 30000);
+// Chỉ bật giải chính xác cho nước đi khi ván đã vào giai đoạn cuối (tổng số lá còn ≤ ngưỡng này): đầu ván mỗi lần đánh thử
+// đều chạm đoạn cuối, giải ở đó làm chậm ~5 lần mà gần như không đổi nước chọn.
+export const EXACT_ROOT = { 2: +(ENV.ROOT2 || 20), 3: +(ENV.ROOT3 || 18), 4: +(ENV.ROOT4 || 22) };
 const OPPS = ['Việt', 'VA', 'Duy'];
 const total = (s) => s.h.reduce((t, h) => t + h.length, 0);
 
@@ -117,12 +120,12 @@ function pick(s, hist, seen, W, rnd, opt) {
   const dets = [], more = () => { for (const x of determinize(d, hist, Wby, rnd, { M: LOT_M, K: LOT_K })) dets.push({ hands: x.hands, sd: Math.floor(rnd() * 2 ** 31) }); };
   const vals = moves.map(() => []);
   let alive = moves.map((_, a) => a), w = 0;
-  const maxW = opt.nW || MAX_W;
+  const maxW = opt.nW || MAX_W, exact = opt.exact && total(s) <= EXACT_ROOT[s.n];
   while (w < maxW) {
     while (dets.length < w + STEP) more();
     for (let j = w; j < w + STEP; j++) {
-      const st = stateFor(d, dets[j].hands), ctx = opt.exact ? newCtx(EXACT_BUDGET) : null;
-      for (const a of alive) vals[a].push(runOneX(d, Wseat, st, moves[a], dets[j].sd, opt.exact, ctx, opt.plan));
+      const st = stateFor(d, dets[j].hands), ctx = exact ? newCtx(EXACT_BUDGET) : null;
+      for (const a of alive) vals[a].push(runOneX(d, Wseat, st, moves[a], dets[j].sd, exact, ctx, opt.plan));
     }
     w += STEP;
     const sum = (a) => { let t = 0; for (let j = 0; j < w; j++) t += vals[a][j]; return t; };
@@ -205,7 +208,7 @@ if (isMainThread && RUN) {
   })));
   const stat = (f) => { const d = res.map(f), n = d.length, m = d.reduce((t, x) => t + x, 0) / n; return { n, m: +m.toFixed(3), se: +Math.sqrt(d.reduce((t, x) => t + (x - m) ** 2, 0) / Math.max(1, n - 1) / n).toFixed(3) }; };
   const byNp = {}; for (const np of [2, 3, 4]) { const sub = res.filter((r) => r.np === np); if (sub.length) { const d = sub.map((r) => r.b - r.a), m = d.reduce((t, x) => t + x, 0) / d.length; byNp[np] = { n: sub.length, diff: +m.toFixed(3) }; } }
-  const o = { A: specA, B: specB, W: MAX_W, exactAt: EXACT_AT, a: stat((r) => r.a), b: stat((r) => r.b), diff: stat((r) => r.b - r.a), byNp, minutes: +((Date.now() - t0) / 60000).toFixed(1) };
+  const o = { A: specA, B: specB, W: MAX_W, exactAt: EXACT_AT, exactRoot: EXACT_ROOT, a: stat((r) => r.a), b: stat((r) => r.b), diff: stat((r) => r.b - r.a), byNp, minutes: +((Date.now() - t0) / 60000).toFixed(1) };
   writeFileSync(out, JSON.stringify(o));
   console.log(`${specB} − ${specA} = ${o.diff.m} ± ${o.diff.se} cây/ván (n=${o.diff.n}; A ${o.a.m}, B ${o.b.m}) · theo số người ${JSON.stringify(byNp)} · ${o.minutes} phút`);
 } else if (!isMainThread && workerData && workerData.ids) {
