@@ -168,6 +168,31 @@ function playGame(deal, bot, Wbot, P, opt) {
   return money;
 }
 
+// Đối đầu trực tiếp (bàn 2 người): ghế 0 đánh theo bản A, ghế 1 theo bản B (mỗi bản coi đối phương là "Việt"
+// — đoán bài, đánh thử theo thói quen Việt), rồi đổi ghế trên cùng bộ bài. Đo tiền của B. Đối thủ mạnh, KHÔNG phải
+// chính mô hình thói quen mà máy dùng để đánh thử → đỡ thiên vị hơn kiểu đấu với người giả lập.
+function playH2H(deal, optBySeat) {
+  const rnd = [rng(deal.seed), rng(deal.seed ^ 0x2545f491)];
+  let s = makeStateN(deal.hands.slice(0, 2), { played: 0 });
+  const hist = [], seen = new Uint8Array(52);
+  const Wm = optBySeat.map((o) => [o.W.shared, o.W.personal['Việt'] || o.W.shared]);
+  let money = [0, 0], steps = 0;
+  while (s && steps++ < 400) {
+    const p = s.turn, o = optBySeat[p];
+    const W = p === 0 ? Wm[0] : [Wm[1][1], Wm[1][0]]; // W theo ghế: máy ở ghế p dùng shared cho mình, "Việt" cho đối phương
+    const mv = pick(s, hist, seen, W, rnd[p], o);
+    const opp = [{ s: 1 - p, n: s.h[1 - p].length, out: !!((s.passed >> (1 - p)) & 1) }];
+    hist.push({ s: p, k: hist.length, ch: mv ? 0 : -1, why: 'manual', forced: false, lead: !s.t, tbl: s.t ? { c: s.t.c.cards, by: s.t.by } : null,
+      legal: mv ? [mv.cards] : movesAt(s).filter(Boolean).map((m) => m.cards), opp, np: 2, must: null });
+    if (mv) for (const c of mv.cards) seen[c] = 1;
+    const r = applyN(s, mv);
+    if (r.gain) { money[0] += r.gain[0]; money[1] += r.gain[1]; }
+    if (!r.s2) { money[0] += r.end[0]; money[1] += r.end[1]; break; }
+    s = r.s2;
+  }
+  return money;
+}
+
 // Bàn thật đa số 2 người: 75% tay đôi, 15% bàn 3, 10% bàn 4
 function dealOf(i, base) {
   const r = rng(base * 1000003 + i * 7919);
@@ -215,6 +240,11 @@ if (isMainThread && RUN) {
   const { ids, base, P, A, B } = workerData;
   for (const i of ids) {
     const deal = dealOf(i, base);
+    if (ENV.CMP_MODE === 'h2h') { // mỗi bộ bài 2 ván đổi ghế; a/b = tiền trung bình của A/B
+      const x = playH2H(deal, [A, B]), y = playH2H(deal, [B, A]);
+      parentPort.postMessage({ a: (x[0] + y[1]) / 2, b: (x[1] + y[0]) / 2, np: 2 });
+      continue;
+    }
     const a = playGame(deal, deal.bot, A.W, P, A), b = playGame(deal, deal.bot, B.W, P, B);
     parentPort.postMessage({ a, b, np: deal.np });
   }

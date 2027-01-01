@@ -15,6 +15,9 @@ on:
       worlds:
         description: 'Số bộ bài giả định tối đa mỗi nước'
         default: '128'
+      mode:
+        description: 'people = đấu người giả lập; h2h = hai bản đối đầu trực tiếp (bàn 2)'
+        default: 'people'
 
 permissions:
   contents: read
@@ -54,6 +57,7 @@ jobs:
         env:
           COACH_KEY: ${{ secrets.COACH_KEY }}
           CMP_W: ${{ inputs.worlds }}
+          CMP_MODE: ${{ inputs.mode }}
         run: |
           set -e
           SPEC=""
