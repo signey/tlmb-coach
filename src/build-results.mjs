@@ -20,6 +20,13 @@ const rj = (f) => (existsSync(f) ? JSON.parse(readFileSync(f)) : null);
 const tactics = { search: rj('out/tactics-search.json'), old: rj('out/tactics-old.json'), imit: rj('out/tactics-imit.json') };
 const audit = { now: rj('out/audit.json'), old: rj('out/audit-g1.json') };
 const calibration = rj('out/calibration.json');
+// Cổng kiểm định thông số máy đánh hộ: bộ mới (học đêm nay) phải đấu không thua bộ đang dùng quá GATE_MIN cây/ván
+// trên cùng các bộ bài (src/botcmp.mjs, bước "Kiểm định" trong nightly). Thua rõ → giữ bộ đang dùng.
+const GATE_MIN = -0.1;
+const gate = rj('out/botgate.json'), prevW = rj('out/w-prev.json');
+const keepOld = !!(gate && prevW && gate.diff && gate.diff.m < GATE_MIN);
+const gateInfo = gate ? { at: new Date().toISOString(), diff: gate.diff.m, se: gate.diff.se, n: gate.diff.n, kept: keepOld } : null;
+if (gate) console.log(`Kiểm định thông số máy đánh hộ: mới − đang dùng = ${gate.diff.m} ± ${gate.diff.se} cây/ván → ${keepOld ? 'GIỮ bộ đang dùng' : 'dùng bộ mới'}`);
 const G = new Map(grades.map((g) => [g.id, g]));
 const byGame = new Map(); for (const d of D) (byGame.get(d.g) || byGame.set(d.g, []).get(d.g)).push(d);
 
@@ -168,7 +175,8 @@ const results = {
     first: games[0].t0, last: games[games.length - 1].t0, cfg: grades[0] ? grades[0].stamp : null },
   players, table, tips, habits, arena, tactics, audit, calibration, profiles, tells, handGroups,
   // trọng số thói quen cho trang đánh thử (bot "Như X" và cách bot mạnh đoán bài từng người)
-  bots: { feats: model.weights.feats, shared: model.weights.shared, personal: model.weights.personal },
+  bots: keepOld ? { feats: model.weights.feats, shared: prevW.shared, personal: prevW.personal, gate: gateInfo }
+    : { feats: model.weights.feats, shared: model.weights.shared, personal: model.weights.personal, gate: gateInfo },
   accuracy: Object.fromEntries([...PL, 'Cả bàn'].map((p) => { const b = p === 'Cả bàn' ? model.overall : by(p); return [p, { n: b.n, random: b.random.top1, rule: b.rule.top1, shared: b.shared.top1, personal: b.personal.top1, gain: b.personal_vs_shared_ll }]; })),
   games: gameRows, puzzles: puzzles.slice(0, 80),
 };

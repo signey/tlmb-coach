@@ -126,6 +126,17 @@ jobs:
           path: out/arena.json
           key: arena-${{ github.run_id }}
 
+      - name: Kiểm định thông số máy đánh hộ (bộ mới đêm nay vs bộ đang dùng, cùng 800 bộ bài)
+        env:
+          COACH_KEY: ${{ secrets.COACH_KEY }}
+          CMP_W: '128'
+        run: |
+          if node src/botcmp-weights.mjs HEAD out/w-prev.json; then
+            node src/botcmp.mjs 800 w@out/w-prev.json base out/botgate.json 4 || echo "::warning::Kiểm định lỗi → dùng bộ mới"
+          else
+            echo "Bộ đặc trưng đổi hoặc chưa có bộ cũ → dùng bộ mới"
+          fi
+
       - name: Mã hoá kết quả cho trang
         env:
           COACH_KEY: ${{ secrets.COACH_KEY }}
